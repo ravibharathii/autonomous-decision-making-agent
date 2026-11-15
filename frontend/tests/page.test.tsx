@@ -1,0 +1,156 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import Page from "@/app/page";
+import * as api from "@/lib/api";
+
+
+vi.mock("@/lib/api", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+  return { ...actual, createPlan: vi.fn(), getPlan: vi.fn(), listSubjects: vi.fn() };
+});
+
+const plan: api.Plan = {
+  plan_id: "plan-1",
+  correlation_id: "correlation-1",
+  version: 1,
+  status: "active",
+  subject_id: "aws-bedrock-agentcore",
+  goal: "Deploy a working AgentCore agent",
+  weekly_minutes: 300,
+  target_weeks: 8,
+  activities: [
+    { sequence: 1, topic_id: "agent-fundamentals" },
+    { sequence: 2, topic_id: "strands-fundamentals" }
+  ]
+};
+
+const subjects: api.Subject[] = [
+  { subject_id: "aws-bedrock-agentcore", display_name: "AWS Bedrock AgentCore" },
+  { subject_id: "azure-ai-foundry", display_name: "Azure AI Foundry" }
+];
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.mocked(api.createPlan).mockReset();
+  vi.mocked(api.getPlan).mockReset();
+  vi.mocked(api.listSubjects).mockReset().mockResolvedValue(subjects);
+});
+
+describe("study planner page", () => {
+  it("submits the learner constraints and displays the created plan", async () => {
+    vi.mocked(api.createPlan).mockResolvedValue(plan);
+    const user = userEvent.setup();
+    render(<Page />);
+
+    await user.clear(screen.getByLabelText("Learning goal"));
+    await user.type(screen.getByLabelText("Learning goal"), plan.goal);
+    await user.clear(screen.getByLabelText("Minutes per week"));
+    await user.type(screen.getByLabelText("Minutes per week"), "300");
+    await user.clear(screen.getByLabelText("Target weeks"));
+    await user.type(screen.getByLabelText("Target weeks"), "8");
+    await user.click(screen.getByRole("button", { name: "Create study plan" }));
+
+    expect(await screen.findByRole("heading", { name: "Your study plan" })).toBeVisible();
+    expect(screen.getByText("Agent Fundamentals")).toBeVisible();
+    expect(screen.getByText("Strands Fundamentals")).toBeVisible();
+    expect(api.createPlan).toHaveBeenCalledWith({
+      subject_id: "aws-bedrock-agentcore",
+      goal: plan.goal,
+      weekly_minutes: 300,
+      target_weeks: 8
+    });
+    expect(localStorage.getItem("activePlanId")).toBe("plan-1");
+  });
+
+  it("shows a useful error when plan creation fails", async () => {
+    vi.mocked(api.createPlan).mockRejectedValue(new Error("service unavailable"));
+    const user = userEvent.setup();
+    render(<Page />);
+    await screen.findByRole("option", { name: "AWS Bedrock AgentCore" });
+
+    await user.click(screen.getByRole("button", { name: "Create study plan" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The plan could not be created. Please try again."
+    );
+  });
+
+  it("restores the active plan after a refresh", async () => {
+    localStorage.setItem("activePlanId", "plan-1");
+    vi.mocked(api.getPlan).mockResolvedValue(plan);
+
+    render(<Page />);
+
+    expect(await screen.findByRole("heading", { name: "Your study plan" })).toBeVisible();
+    expect(api.getPlan).toHaveBeenCalledWith("plan-1");
+  });
+
+  it("shows a useful error when the saved plan cannot be restored", async () => {
+    localStorage.setItem("activePlanId", "missing");
+    vi.mocked(api.getPlan).mockRejectedValue(new Error("not found"));
+
+    render(<Page />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "The saved plan could not be loaded. Create a new plan."
+      )
+    );
+  });
+
+  it("offers every configured subject and plans the one the learner selects", async () => {
+    const azurePlan: api.Plan = {
+      ...plan,
+      subject_id: "azure-ai-foundry",
+      activities: [{ sequence: 1, topic_id: "foundry-projects" }]
+    };
+    vi.mocked(api.createPlan).mockResolvedValue(azurePlan);
+    const user = userEvent.setup();
+    render(<Page />);
+
+    const subject = screen.getByRole("combobox", { name: "Subject" });
+    await screen.findByRole("option", { name: "Azure AI Foundry" });
+    expect(subject).toBeEnabled();
+    expect(subject).toHaveValue("aws-bedrock-agentcore");
+    await user.selectOptions(subject, "azure-ai-foundry");
+    await user.click(screen.getByRole("button", { name: "Create study plan" }));
+
+    expect(await screen.findByText("Foundry Projects")).toBeVisible();
+    expect(screen.getByText("Subject: Azure AI Foundry")).toBeVisible();
+    expect(api.createPlan).toHaveBeenCalledWith(
+      expect.objectContaining({ subject_id: "azure-ai-foundry" })
+    );
+  });
+
+  it("shows the stored subject identifier when it is not a listed subject", async () => {
+    localStorage.setItem("activePlanId", "plan-1");
+    vi.mocked(api.getPlan).mockResolvedValue({ ...plan, subject_id: "retired-subject" });
+
+    render(<Page />);
+
+    expect(await screen.findByText("Subject: retired-subject")).toBeVisible();
+  });
+
+  it("blocks plan creation when the subjects cannot be loaded", async () => {
+    vi.mocked(api.listSubjects).mockRejectedValue(new Error("unavailable"));
+
+    render(<Page />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Subjects could not be loaded. Refresh the page to try again."
+    );
+    expect(screen.getByRole("button", { name: "Create study plan" })).toBeDisabled();
+  });
+
+  it("keeps plan creation disabled when no subjects are configured", async () => {
+    vi.mocked(api.listSubjects).mockResolvedValue([]);
+
+    render(<Page />);
+
+    await waitFor(() => expect(api.listSubjects).toHaveBeenCalled());
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Create study plan" })).toBeDisabled();
+  });
+});

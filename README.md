@@ -1,10 +1,29 @@
-# Autonomous Decision-Making Agent
+# Personalized Study Planning Agent
 
-An instructor-led, incremental implementation of the Chapter 5 autonomous decision-making agent from *30 Agents Every AI Engineer Must Build*.
+An instructor-led, incremental implementation of the Chapter 5 Autonomous Decision-Making Agent from *30 Agents Every AI Engineer Must Build*, applied to personalized study planning.
+
+For a model-neutral continuation guide usable by Claude, Gemini, Codex, or another AI assistant,
+read `AI_HANDOFF.md` before making changes.
 
 ## Goal
 
-Learn how an agent repeatedly perceives its situation, decides what to do, acts through controlled tools, and evaluates the result. We will first build the smallest understandable local version using Python and Strands, then evolve it toward an enterprise-ready AWS Bedrock AgentCore deployment.
+Build a domain-neutral agent that reviews a learner's chosen subject, goal, available study time, and current progress; selects the most appropriate next study activity; and explains its decision. We will first build the smallest understandable local version using Python and Strands, then evolve it toward an enterprise-ready AWS Bedrock AgentCore deployment.
+
+The decision engine must not contain AWS-, Azure-, or course-specific rules. Subject-specific curricula and resources will be supplied as replaceable configurations, allowing the same agent to teach AWS Bedrock AgentCore, Azure AI Foundry, or another subject without rewriting its core logic.
+
+## First learning scenario
+
+Our first curriculum will cover AWS Bedrock AgentCore. Given its configured topics and a fixed amount of available time, the agent will choose exactly one next study activity. A future Azure AI Foundry curriculum will use the same agent and decision process.
+
+The initial version will:
+
+- accept a subject, learning goal, available time, and completed topics;
+- load the selected subject's curriculum;
+- choose one next topic from that curriculum;
+- explain why that topic is the appropriate next step;
+- make no calendar changes and invoke no external tools.
+
+Later versions will add progress tracking, AgentCore Memory, Knowledge Bases, MCP tools through AgentCore Gateway, calendar integration, evaluations, and human approval for external actions.
 
 ## Learning path
 
@@ -18,13 +37,71 @@ We will add one capability at a time and validate it before continuing:
 6. Provision AWS infrastructure with Terraform.
 7. Deploy to Bedrock AgentCore and verify it remotely.
 
-## Current status
+## Slice 1: working vertical slice
 
-- Project folder created.
-- Isolated Python 3.13 environment created in `.venv`.
-- No Python dependencies installed.
-- No AWS resources created.
+Slice 1 is implemented and awaiting owner validation. It deliberately establishes a deterministic baseline before Strands and
+Bedrock are introduced, so later agent decisions can be compared with known behavior.
+
+```text
+Learner in browser
+       |
+       v
+Next.js study-plan form
+       |  GET /subjects, POST /plans, GET /plans/{id}
+       v
+Python + FastAPI
+       |  prerequisite-aware deterministic planner
+       v
+DynamoDB Local (authoritative storage)
+       |
+       +---- page refresh retrieves the same plan
+```
+
+The working slice includes:
+
+- an accessible Next.js user interface with real subject selection
+  (AWS Bedrock AgentCore or Azure AI Foundry, served by `GET /subjects`);
+- a typed Python API with input validation and correlation identifiers;
+- a domain-neutral, prerequisite-aware planning algorithm;
+- atomic and conditional DynamoDB plan persistence;
+- recovery of the active plan after a browser refresh;
+- unit, API contract, DynamoDB integration, component, and Chromium acceptance tests;
+- 100% statement, branch, function, and line coverage for handwritten application code;
+- linting, strict type checking, a production frontend build, and a zero-vulnerability npm audit.
+
+No AWS account or cloud resource is used in Slice 1. DynamoDB Local gives us the real data model
+and SDK behavior without cost. Terraform, Strands, Bedrock, security hardening, cloud
+observability, and AgentCore deployment remain later vertical slices.
+
+## Run the application
+
+Prerequisites: Docker, Python 3.13 with `uv`, Node.js 22, and npm.
+
+Install once:
+
+```bash
+cd backend && uv sync --all-groups
+cd ../frontend && npm install && npx playwright install chromium
+```
+
+Start the UI, API, and DynamoDB Local:
+
+```bash
+./scripts/run-slice-01.sh
+```
+
+Open `http://localhost:3000`. Stop the UI and API with `Ctrl+C`; DynamoDB Local remains available
+so saved plans are retained in the Docker volume.
+
+## Verify the complete slice
+
+```bash
+./scripts/verify-slice-01.sh
+```
+
+This one command starts DynamoDB Local, creates its table idempotently, runs every backend and
+frontend quality gate, creates a production build, and runs the real browser journey.
 
 ## Working agreement
 
-Each change will be small, explained, and validated before the next change begins.
+Each slice is a fully working vertical capability. We validate it before beginning the next slice.

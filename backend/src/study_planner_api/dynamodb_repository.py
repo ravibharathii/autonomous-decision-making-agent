@@ -1,0 +1,117 @@
+"""DynamoDB implementation of authoritative plan persistence."""
+
+import os
+from decimal import Decimal
+from typing import Any
+
+import boto3
+from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError
+
+from study_planner_api.domain import PlanActivity, StudyPlan
+from study_planner_api.repository import PlanAlreadyExistsError
+
+
+class DynamoDBPlanRepository:
+    """Store a plan as one metadata item and ordered activity items."""
+
+    def __init__(self, table: Any) -> None:
+        self._table = table
+
+    @classmethod
+    def from_environment(cls) -> "DynamoDBPlanRepository":
+        """Build a repository from local-friendly environment settings."""
+        endpoint_url = os.environ.get("DYNAMODB_ENDPOINT_URL", "http://localhost:8001")
+        resource = boto3.resource(
+            "dynamodb",
+            endpoint_url=endpoint_url,
+            region_name=os.environ.get("AWS_REGION", "us-east-1"),
+            aws_access_key_id=os.environ.get("AWS_ACCESS_KEY_ID", "local"),
+            aws_secret_access_key=os.environ.get("AWS_SECRET_ACCESS_KEY", "local"),
+        )
+        return cls(resource.Table(os.environ.get("DYNAMODB_TABLE_NAME", "study-planner")))
+
+    def create(self, plan: StudyPlan) -> None:
+        """Write the plan and activities in one conditional transaction."""
+        partition_key = f"PLAN#{plan.plan_id}"
+        metadata = {
+            "PK": partition_key,
+            "SK": "META",
+            "entity_type": "PLAN",
+            "plan_id": plan.plan_id,
+            "correlation_id": plan.correlation_id,
+            "version": plan.version,
+            "status": plan.status,
+            "subject_id": plan.subject_id,
+            "goal": plan.goal,
+            "weekly_minutes": plan.weekly_minutes,
+            "target_weeks": plan.target_weeks,
+        }
+        transaction = [
+            {
+                "Put": {
+                    "TableName": self._table.name,
+                    "Item": metadata,
+                    "ConditionExpression": "attribute_not_exists(PK)",
+                }
+            }
+        ]
+        transaction.extend(
+            {
+                "Put": {
+                    "TableName": self._table.name,
+                    "Item": {
+                        "PK": partition_key,
+                        "SK": f"ACTIVITY#{activity.sequence:04d}",
+                        "entity_type": "ACTIVITY",
+                        "sequence": activity.sequence,
+                        "topic_id": activity.topic_id,
+                    },
+                }
+            }
+            for activity in plan.activities
+        )
+        try:
+            self._table.meta.client.transact_write_items(TransactItems=transaction)
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "TransactionCanceledException":
+                raise PlanAlreadyExistsError(plan.plan_id) from error
+            raise
+
+    def get(self, plan_id: str) -> StudyPlan | None:
+        """Read and reconstruct a complete plan partition."""
+        response = self._table.query(
+            KeyConditionExpression=Key("PK").eq(f"PLAN#{plan_id}"),
+            ConsistentRead=True,
+        )
+        items = response.get("Items", [])
+        metadata = next((item for item in items if item["SK"] == "META"), None)
+        if metadata is None:
+            return None
+        activity_items = sorted(
+            (item for item in items if item["entity_type"] == "ACTIVITY"),
+            key=lambda item: item["sequence"],
+        )
+        return StudyPlan(
+            plan_id=metadata["plan_id"],
+            correlation_id=metadata["correlation_id"],
+            version=_as_int(metadata["version"]),
+            status=metadata["status"],
+            subject_id=metadata["subject_id"],
+            goal=metadata["goal"],
+            weekly_minutes=_as_int(metadata["weekly_minutes"]),
+            target_weeks=_as_int(metadata["target_weeks"]),
+            activities=tuple(
+                PlanActivity(
+                    sequence=_as_int(item["sequence"]),
+                    topic_id=item["topic_id"],
+                )
+                for item in activity_items
+            ),
+        )
+
+
+def _as_int(value: int | Decimal) -> int:
+    """Normalize DynamoDB numeric values for the domain model."""
+    return int(value)
+
