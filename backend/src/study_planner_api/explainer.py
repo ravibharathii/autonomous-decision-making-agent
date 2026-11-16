@@ -1,5 +1,6 @@
 """Agent explanation port, deterministic output validation, and labelled baseline fallback."""
 
+import contextvars
 import logging
 import threading
 import time
@@ -8,6 +9,7 @@ from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass, replace
 from typing import Annotated, Protocol
 
+from opentelemetry import trace
 from pydantic import BaseModel, Field
 
 from study_planner_api.domain import (
@@ -20,6 +22,7 @@ from study_planner_api.domain import (
 PROMPT_VERSION = "plan_explainer_v2"
 
 logger = logging.getLogger("study_planner_api")
+tracer = trace.get_tracer("study_planner_api")
 
 
 class ActivityExplanation(BaseModel):
@@ -100,6 +103,13 @@ def _rejection(plan: StudyPlan, output: PlanExplanation) -> str | None:
     return None
 
 
+def _traced_call(
+    explainer: PlanExplainer, request: ExplanationRequest, cancel: threading.Event
+) -> ExplainerResult:
+    with tracer.start_as_current_span("explainer.call"):
+        return explainer.explain(request, cancel)
+
+
 def explain_plan(
     plan: StudyPlan,
     curriculum: Curriculum,
@@ -107,6 +117,27 @@ def explain_plan(
     timeout_seconds: float,
 ) -> StudyPlan:
     """Return an agent-explained plan, or the baseline plan labelled with a fallback reason."""
+    attributes = {
+        "gen_ai.provider.name": explainer.provider,
+        "gen_ai.request.model": explainer.model_id,
+        "prompt.version": PROMPT_VERSION,
+    }
+    with tracer.start_as_current_span("plan.explain", attributes=attributes):
+        explained = _explain(plan, curriculum, explainer, timeout_seconds)
+        with tracer.start_as_current_span("plan.validate") as span:
+            assert explained.generation is not None
+            span.set_attribute("plan.source", explained.generation.source)
+            if explained.generation.fallback_reason:
+                span.set_attribute("plan.fallback_reason", explained.generation.fallback_reason)
+        return explained
+
+
+def _explain(
+    plan: StudyPlan,
+    curriculum: Curriculum,
+    explainer: PlanExplainer,
+    timeout_seconds: float,
+) -> StudyPlan:
     request = ExplanationRequest(
         subject_name=curriculum.display_name,
         goal=plan.goal,
@@ -124,7 +155,12 @@ def explain_plan(
         if budget < len(plan.activities):
             reason: str | None = "budget_too_small"
         else:
-            result = executor.submit(explainer.explain, request, cancel).result(timeout_seconds)
+            # copy_context() carries the current trace into the worker thread, so the model
+            # call's spans join this request's trace instead of starting a new one.
+            context = contextvars.copy_context()
+            result = executor.submit(
+                context.run, _traced_call, explainer, request, cancel
+            ).result(timeout_seconds)
             reason = _rejection(plan, result.explanation)
     except FutureTimeoutError:
         cancel.set()

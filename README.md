@@ -120,6 +120,19 @@ BEDROCK_MODEL_ID=us.anthropic.claude-opus-5-5 ./scripts/run-slice-02.sh --cloud 
 Opt-in real-model browser test (from `frontend/`), for example with Ollama:
 `MODEL_PROVIDER=ollama OLLAMA_MODEL=gemma4:latest PLANNER_TIMEOUT_SECONDS=180 npm run test:e2e:real`.
 
+## Slice 3a: AWS baseline and observability
+
+```bash
+make infra-check                 # offline Terraform, checkov and policy gates
+make cloud-up                    # bootstrap state, plan, policy check, apply (needs terraform.tfvars)
+./scripts/run-slice-03a.sh --cloud   # Bedrock via the app role, AWS table, traces to Langfuse + CloudWatch
+./scripts/verify-slice-03a.sh    # every offline gate, traces checked in local Langfuse
+make cloud-down                  # remove everything except the state bucket
+```
+
+Langfuse runs at http://localhost:3001 (login `owner@study-planner.local`, password in the
+git-ignored `.env.observability`).
+
 ## Working agreement
 
 Each slice is a fully working vertical capability. We validate it before beginning the next slice.

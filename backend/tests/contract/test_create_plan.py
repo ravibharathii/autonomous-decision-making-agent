@@ -155,8 +155,8 @@ def test_application_lazily_builds_default_repository(monkeypatch: object) -> No
 
     repository = DefaultRepository()
     typed_monkeypatch.setattr(
-        "study_planner_api.main.DynamoDBPlanRepository.from_environment",
-        lambda: repository,
+        "study_planner_api.main.repository_factory",
+        lambda env: lambda: repository,
     )
     with TestClient(create_app()) as default_client:
         response = default_client.post(

@@ -139,6 +139,53 @@ describe("study planner page", () => {
     );
   });
 
+  it("resets the displayed plan when the learner changes the subject", async () => {
+    vi.mocked(api.createPlan).mockResolvedValue(plan);
+    const user = userEvent.setup();
+    render(<Page />);
+    await screen.findByRole("option", { name: "Azure AI Foundry" });
+    await user.click(screen.getByRole("button", { name: "Create study plan" }));
+    expect(await screen.findByRole("heading", { name: "Your study plan" })).toBeVisible();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Subject" }), "azure-ai-foundry");
+
+    expect(screen.queryByRole("heading", { name: "Your study plan" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Your plan will appear here" })).toBeVisible();
+    expect(localStorage.getItem("activePlanId")).toBeNull();
+  });
+
+  it("clears a previous error when the learner changes the subject", async () => {
+    vi.mocked(api.createPlan).mockRejectedValue(new Error("service unavailable"));
+    const user = userEvent.setup();
+    render(<Page />);
+    await screen.findByRole("option", { name: "Azure AI Foundry" });
+    await user.click(screen.getByRole("button", { name: "Create study plan" }));
+    expect(await screen.findByRole("alert")).toBeVisible();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Subject" }), "azure-ai-foundry");
+
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("locks the subject while a plan is being created", async () => {
+    let finish: (created: api.Plan) => void = () => undefined;
+    vi.mocked(api.createPlan).mockReturnValue(
+      new Promise<api.Plan>((resolve) => {
+        finish = resolve;
+      })
+    );
+    const user = userEvent.setup();
+    render(<Page />);
+    await screen.findByRole("option", { name: "Azure AI Foundry" });
+
+    await user.click(screen.getByRole("button", { name: "Create study plan" }));
+
+    expect(screen.getByRole("combobox", { name: "Subject" })).toBeDisabled();
+    finish(plan);
+    expect(await screen.findByRole("heading", { name: "Your study plan" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Subject" })).toBeEnabled();
+  });
+
   it("shows the stored subject identifier when it is not a listed subject", async () => {
     localStorage.setItem("activePlanId", "plan-1");
     vi.mocked(api.getPlan).mockResolvedValue({ ...plan, subject_id: "retired-subject" });

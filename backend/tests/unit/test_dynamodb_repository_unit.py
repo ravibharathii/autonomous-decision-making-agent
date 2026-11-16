@@ -28,7 +28,7 @@ def plan() -> object:
 
 
 def test_from_environment_builds_local_repository(monkeypatch: object) -> None:
-    """Environment values configure the boto3 resource and table."""
+    """Local mode never forwards real AWS credentials or region to DynamoDB Local."""
     typed_monkeypatch = monkeypatch
     table = Mock()
     resource = Mock()
@@ -47,9 +47,9 @@ def test_from_environment_builds_local_repository(monkeypatch: object) -> None:
     boto_resource.assert_called_once_with(
         "dynamodb",
         endpoint_url="http://example:9000",
-        region_name="us-west-2",
-        aws_access_key_id="key",
-        aws_secret_access_key="secret",
+        region_name="us-east-1",
+        aws_access_key_id="local",
+        aws_secret_access_key="local",
     )
     resource.Table.assert_called_once_with("plans-test")
 

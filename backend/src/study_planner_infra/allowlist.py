@@ -1,0 +1,98 @@
+"""Fail a Terraform plan that would create infrastructure costing money while idle (ADR 0002).
+
+Usage: python -m study_planner_infra.allowlist plan.json   (from `terraform show -json tfplan`)
+"""
+
+import json
+import sys
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any
+
+ALLOWED = frozenset(
+    {
+        "aws_s3_bucket",
+        "aws_s3_bucket_versioning",
+        "aws_s3_bucket_server_side_encryption_configuration",
+        "aws_s3_bucket_public_access_block",
+        "aws_s3_bucket_lifecycle_configuration",
+        "aws_s3_bucket_policy",
+        "aws_dynamodb_table",
+        "aws_iam_role",
+        "aws_iam_role_policy",
+        "aws_budgets_budget",
+        "aws_cloudwatch_log_group",
+        "aws_cloudwatch_log_resource_policy",
+        "aws_xray_trace_segment_destination",
+        "aws_xray_indexing_rule",
+    }
+)
+
+BANNED = {
+    "aws_nat_gateway": "hourly charge while idle",
+    "aws_opensearchserverless_collection": "minimum capacity billed while idle",
+    "aws_instance": "hourly charge while running",
+    "aws_db_instance": "hourly charge while running",
+    "aws_rds_cluster": "hourly charge while running",
+    "aws_elasticache_cluster": "hourly charge while running",
+    "aws_lb": "hourly charge while idle",
+    "aws_eip": "hourly charge for public IPv4",
+    "aws_kms_key": "monthly charge per key",
+    "aws_cloudwatch_dashboard": "monthly charge per dashboard",
+    "aws_cloudwatch_metric_alarm": "monthly charge per alarm beyond the free tier",
+}
+
+
+def _dynamodb(after: dict[str, Any]) -> str | None:
+    if after.get("billing_mode") != "PAY_PER_REQUEST":
+        return "DynamoDB tables must use PAY_PER_REQUEST billing"
+    return None
+
+
+def _log_group(after: dict[str, Any]) -> str | None:
+    if not 1 <= int(after.get("retention_in_days") or 0) <= 7:
+        return "log groups must keep data for 1 to 7 days"
+    return None
+
+
+SETTING_CHECKS: dict[str, Callable[[dict[str, Any]], str | None]] = {
+    "aws_dynamodb_table": _dynamodb,
+    "aws_cloudwatch_log_group": _log_group,
+}
+
+
+def check_plan(plan: dict[str, Any]) -> list[str]:
+    """Return one message per resource that breaks the pay-per-use policy."""
+    violations: list[str] = []
+    for item in plan.get("resource_changes", []):
+        actions = item["change"]["actions"]
+        if item["mode"] != "managed" or actions in (["delete"], ["no-op"]):
+            continue
+        address, resource_type = item["address"], item["type"]
+        if resource_type in BANNED:
+            violations.append(
+                f"{address}: {resource_type} is banned ({BANNED[resource_type]})"
+            )
+        elif resource_type not in ALLOWED:
+            violations.append(f"{address}: {resource_type} is not on the pay-per-use allow-list")
+        elif resource_type in SETTING_CHECKS:
+            message = SETTING_CHECKS[resource_type](item["change"]["after"] or {})
+            if message:
+                violations.append(f"{address}: {message}")
+    return violations
+
+
+def main(argv: Sequence[str]) -> int:
+    """Check each plan file and return a process exit code."""
+    violations = [
+        message for path in argv for message in check_plan(json.loads(Path(path).read_text()))
+    ]
+    for message in violations:
+        print(f"POLICY VIOLATION {message}")
+    if not violations:
+        print("pay-per-use policy passed")
+    return 1 if violations else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

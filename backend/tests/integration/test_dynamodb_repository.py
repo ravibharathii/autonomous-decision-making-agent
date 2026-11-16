@@ -7,6 +7,7 @@ from uuid import uuid4
 import boto3
 import pytest
 from botocore.exceptions import ClientError
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from study_planner_api.curricula import get_curriculum
 from study_planner_api.domain import PlanRequest, StudyPlan
@@ -131,3 +132,13 @@ def test_repository_round_trips_a_labelled_baseline_with_null_usage(
     repository.create(plan)
 
     assert repository.get(plan.plan_id) == plan
+
+
+def test_the_transactional_write_is_traced_as_an_aws_sdk_span(
+    repository: DynamoDBPlanRepository, spans: InMemorySpanExporter
+) -> None:
+    """Botocore instrumentation records each DynamoDB call in the request's trace (AC-05)."""
+    repository.create(make_plan())
+
+    names = [span.name for span in spans.get_finished_spans()]
+    assert "DynamoDB.TransactWriteItems" in names

@@ -67,6 +67,13 @@ export default function Page() {
       .catch(() => setError("The saved plan could not be loaded. Create a new plan."));
   }, []);
 
+  function handleSubjectChange(nextSubjectId: string) {
+    setSubjectId(nextSubjectId);
+    setPlan(null);
+    setError("");
+    localStorage.removeItem("activePlanId");
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLoading(true);
@@ -105,7 +112,8 @@ export default function Page() {
               Subject
               <select
                 value={subjectId}
-                onChange={(event) => setSubjectId(event.target.value)}
+                onChange={(event) => handleSubjectChange(event.target.value)}
+                disabled={loading}
                 required
               >
                 {subjects.map((subject) => (

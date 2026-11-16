@@ -19,6 +19,8 @@ export default defineConfig({
       url: "http://127.0.0.1:8000/docs",
       reuseExistingServer: false,
       timeout: 30_000,
+      // SIGTERM lets the API run its shutdown hook and flush pending traces (ADR 0003).
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
       env: {
         ...(process.env as Record<string, string>),
         MODEL_PROVIDER: process.env.MODEL_PROVIDER ?? "fake"

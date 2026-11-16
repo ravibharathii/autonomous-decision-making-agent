@@ -1,6 +1,7 @@
 """DynamoDB implementation of authoritative plan persistence."""
 
 import os
+from collections.abc import Callable, Mapping
 from decimal import Decimal
 from typing import Any
 
@@ -12,6 +13,10 @@ from study_planner_api.domain import GenerationMetadata, PlanActivity, StudyPlan
 from study_planner_api.repository import PlanAlreadyExistsError
 
 
+class RepositoryConfigurationError(ValueError):
+    """Raised at startup when the data backend setting is invalid."""
+
+
 class DynamoDBPlanRepository:
     """Store a plan as one metadata item and ordered activity items."""
 
@@ -20,16 +25,8 @@ class DynamoDBPlanRepository:
 
     @classmethod
     def from_environment(cls) -> "DynamoDBPlanRepository":
-        """Build a repository from local-friendly environment settings."""
-        endpoint_url = os.environ.get("DYNAMODB_ENDPOINT_URL", "http://localhost:8001")
-        resource = boto3.resource(
-            "dynamodb",
-            endpoint_url=endpoint_url,
-            region_name=os.environ.get("AWS_REGION", "us-east-1"),
-            aws_access_key_id=os.environ.get("AWS_ACCESS_KEY_ID", "local"),
-            aws_secret_access_key=os.environ.get("AWS_SECRET_ACCESS_KEY", "local"),
-        )
-        return cls(resource.Table(os.environ.get("DYNAMODB_TABLE_NAME", "study-planner")))
+        """Build a repository from the process environment (see repository_factory)."""
+        return repository_factory(os.environ)()
 
     def create(self, plan: StudyPlan) -> None:
         """Write the plan and activities in one conditional transaction."""
@@ -108,6 +105,40 @@ class DynamoDBPlanRepository:
             ),
             generation=_generation(metadata.get("generation")),
         )
+
+
+def repository_factory(env: Mapping[str, str]) -> Callable[[], DynamoDBPlanRepository]:
+    """Validate DATA_BACKEND now and return a function that connects on first use.
+
+    local: DynamoDB Local with dummy credentials (development and tests).
+    aws:   the real table, using the standard AWS credential chain (for example an assumed role
+           selected with AWS_PROFILE). Never dummy keys.
+    """
+    backend = env.get("DATA_BACKEND", "local").strip()
+    table_name = env.get("DYNAMODB_TABLE_NAME", "study-planner")
+    if backend == "local":
+
+        def local() -> DynamoDBPlanRepository:
+            resource = boto3.resource(
+                "dynamodb",
+                endpoint_url=env.get("DYNAMODB_ENDPOINT_URL", "http://localhost:8001"),
+                region_name="us-east-1",
+                aws_access_key_id="local",
+                aws_secret_access_key="local",
+            )
+            return DynamoDBPlanRepository(resource.Table(table_name))
+
+        return local
+    if backend == "aws":
+
+        def aws() -> DynamoDBPlanRepository:
+            resource = boto3.resource(
+                "dynamodb", region_name=env.get("DYNAMODB_REGION", "us-east-2")
+            )
+            return DynamoDBPlanRepository(resource.Table(table_name))
+
+        return aws
+    raise RepositoryConfigurationError(f"DATA_BACKEND must be local or aws; got '{backend}'")
 
 
 def _activity_item(partition_key: str, activity: PlanActivity) -> dict[str, Any]:

@@ -2,22 +2,32 @@
 
 import logging
 import os
-from typing import Annotated, cast
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Annotated, Any, cast
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
+from opentelemetry import trace
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.sdk.trace import TracerProvider
 from pydantic import BaseModel, Field
 
 from study_planner_api.curricula import CurriculumNotFoundError, get_curriculum, list_curricula
 from study_planner_api.domain import PlanRequest, StudyPlan
-from study_planner_api.dynamodb_repository import DynamoDBPlanRepository
+from study_planner_api.dynamodb_repository import repository_factory
 from study_planner_api.explainer import PlanExplainer, explain_plan
+from study_planner_api.logging_config import configure_logging
 from study_planner_api.planner import create_plan
 from study_planner_api.providers import build_explainer, planner_timeout_seconds
 from study_planner_api.repository import PlanAlreadyExistsError, PlanRepository
+from study_planner_api.telemetry import build_tracer_provider, install_telemetry
 
 logger = logging.getLogger("study_planner_api")
+tracer = trace.get_tracer("study_planner_api")
+
+_FROM_ENVIRONMENT: Any = object()
 
 
 class CreatePlanRequest(BaseModel):
@@ -92,14 +102,31 @@ def create_app(
     repository: PlanRepository | None = None,
     explainer: PlanExplainer | None = None,
     timeout_seconds: float | None = None,
+    tracer_provider: TracerProvider | None = _FROM_ENVIRONMENT,
 ) -> FastAPI:
-    """Create an application with injectable persistence and plan explainer.
+    """Create an application with injectable persistence, explainer and tracing.
 
-    Provider configuration is read here so an invalid setting stops the API at startup.
+    All configuration is read here so an invalid setting stops the API at startup.
     """
+    configure_logging(os.environ)
     plan_explainer = explainer or build_explainer(os.environ)
     explain_timeout = timeout_seconds or planner_timeout_seconds(os.environ)
-    application = FastAPI(title="Study Planner API")
+    make_repository = repository_factory(os.environ)
+    provider = (
+        build_tracer_provider(os.environ)
+        if tracer_provider is _FROM_ENVIRONMENT
+        else tracer_provider
+    )
+    if provider is not None:
+        install_telemetry(provider)
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        # Export spans still waiting in the batch so stopping the API never drops the last traces.
+        if provider is not None:
+            provider.force_flush()
+
+    application = FastAPI(title="Study Planner API", lifespan=lifespan)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
@@ -110,7 +137,7 @@ def create_app(
 
     def plans() -> PlanRepository:
         if application.state.repository is None:
-            application.state.repository = DynamoDBPlanRepository.from_environment()
+            application.state.repository = make_repository()
         return cast(PlanRepository, application.state.repository)
 
     @application.get("/subjects", response_model=list[SubjectResponse])
@@ -123,6 +150,9 @@ def create_app(
     @application.post("/plans", status_code=201, response_model=PlanResponse)
     def post_plan(payload: CreatePlanRequest, response: Response) -> PlanResponse:
         correlation_id = str(uuid4())
+        request_span = trace.get_current_span()
+        request_span.set_attribute("correlation_id", correlation_id)
+        request_span.set_attribute("http.request.body", payload.model_dump_json())
         try:
             curriculum = get_curriculum(payload.subject_id)
         except CurriculumNotFoundError as error:
@@ -130,12 +160,13 @@ def create_app(
                 status_code=404,
                 detail=f"Curriculum '{payload.subject_id}' was not found",
             ) from error
-        baseline = create_plan(
-            PlanRequest(**payload.model_dump()),
-            curriculum,
-            str(uuid4()),
-            correlation_id,
-        )
+        with tracer.start_as_current_span("planner.create_plan"):
+            baseline = create_plan(
+                PlanRequest(**payload.model_dump()),
+                curriculum,
+                str(uuid4()),
+                correlation_id,
+            )
         plan = explain_plan(baseline, curriculum, plan_explainer, explain_timeout)
         try:
             plans().create(plan)
@@ -158,7 +189,7 @@ def create_app(
             generation.output_tokens,
             generation.fallback_reason,
         )
-        return _response(plan)
+        return _traced(_response(plan), response)
 
     @application.get("/plans/{plan_id}", response_model=PlanResponse)
     def get_plan(plan_id: UUID, response: Response) -> PlanResponse:
@@ -166,9 +197,21 @@ def create_app(
         if plan is None:
             raise HTTPException(status_code=404, detail="Plan was not found")
         response.headers["X-Correlation-ID"] = plan.correlation_id
-        return _response(plan)
+        return _traced(_response(plan), response)
 
+    if provider is not None:
+        FastAPIInstrumentor.instrument_app(application, tracer_provider=provider)
     return application
+
+
+def _traced(body: PlanResponse, response: Response) -> PlanResponse:
+    """Record the response body on the request span and expose the trace ID for lookups."""
+    span = trace.get_current_span()
+    span.set_attribute("http.response.body", body.model_dump_json())
+    context = span.get_span_context()
+    if context.is_valid:
+        response.headers["X-Trace-Id"] = format(context.trace_id, "032x")
+    return body
 
 
 app = create_app()

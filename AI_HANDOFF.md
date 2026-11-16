@@ -199,8 +199,17 @@ types, 0 npm vulnerabilities, production build, 5 Chromium tests. The opt-in rea
 test passed against Ollama and Bedrock. Evidence:
 `docs/slices/slice-02-strands-planning-agent/implementation-evidence.md`.
 
-Next: Slice 3a (AWS infrastructure baseline and end-to-end observability). Its learning brief must
-be presented and its acceptance criteria agreed before work starts.
+### Slice 3a — AWS baseline and end-to-end observability: validated by the owner on 2026-11-16
+
+Terraform created the baseline in us-east-2 (state bucket, DynamoDB table, least-privilege
+`study-planner-app` role, Transaction Search, $5 budget); `make infra-check`, `make cloud-up` and
+`make cloud-down` manage it. `./scripts/run-slice-03a.sh [--fake|--local|--cloud]` runs the app
+with one trace per request in Langfuse (localhost:3001) and, in cloud mode, CloudWatch / X-Ray.
+The API's own log lines print at `LOG_LEVEL` (default INFO). Changing the subject resets the displayed
+plan. Final `./scripts/verify-slice-03a.sh` on 2026-11-16 exit 0 (95 backend, 22 frontend tests at
+100%, 5 Chromium tests, traces checked in Langfuse). AC-01 to AC-08 evidenced in
+`docs/slices/slice-03a-aws-baseline-observability/implementation-evidence.md`; learning debrief
+written. Next: the Slice 3b learning brief.
 
 ## 7. Planned vertical-slice roadmap
 

@@ -14,3 +14,13 @@ frontend/coverage/
 frontend/playwright-report/
 frontend/test-results/
 *.tsbuildinfo
+# Terraform: provider caches, local state, plans and owner-specific inputs (ADR 0002)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+infra/baseline/plan.json
+infra/baseline/backend.hcl
+infra/baseline/terraform.tfvars
+# Local observability secrets (generated Langfuse keys and passwords)
+.env.observability

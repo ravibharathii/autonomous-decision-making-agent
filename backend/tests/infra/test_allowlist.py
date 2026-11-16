@@ -1,0 +1,122 @@
+"""Tests for the pay-per-use allow-list policy over `terraform show -json` plans (ADR 0002)."""
+
+import json
+import runpy
+import sys
+from pathlib import Path
+
+import pytest
+
+from study_planner_infra.allowlist import check_plan, main
+
+
+def change(
+    resource_type: str,
+    after: dict[str, object] | None = None,
+    actions: list[str] | None = None,
+    mode: str = "managed",
+) -> dict[str, object]:
+    return {
+        "address": f"{resource_type}.this",
+        "mode": mode,
+        "type": resource_type,
+        "change": {"actions": actions or ["create"], "after": after or {}},
+    }
+
+
+def plan(*changes: dict[str, object]) -> dict[str, object]:
+    return {"resource_changes": list(changes)}
+
+
+def test_approved_pay_per_use_resources_pass() -> None:
+    assert (
+        check_plan(
+            plan(
+                change("aws_s3_bucket"),
+                change("aws_iam_role"),
+                change("aws_dynamodb_table", {"billing_mode": "PAY_PER_REQUEST"}),
+                change("aws_cloudwatch_log_group", {"retention_in_days": 7}),
+                change("aws_xray_trace_segment_destination"),
+                change("aws_caller_identity", mode="data"),
+                change("aws_nat_gateway", actions=["delete"]),
+                change("aws_nat_gateway", actions=["no-op"]),
+            )
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    ("resource_type", "reason"),
+    [
+        ("aws_nat_gateway", "hourly charge while idle"),
+        ("aws_opensearchserverless_collection", "minimum capacity billed while idle"),
+        ("aws_kms_key", "monthly charge per key"),
+    ],
+)
+def test_banned_resources_fail_with_the_reason(resource_type: str, reason: str) -> None:
+    violations = check_plan(plan(change(resource_type)))
+
+    assert violations == [f"{resource_type}.this: {resource_type} is banned ({reason})"]
+
+
+def test_unknown_resource_types_fail_closed() -> None:
+    assert check_plan(plan(change("aws_sagemaker_endpoint"))) == [
+        "aws_sagemaker_endpoint.this: aws_sagemaker_endpoint is not on the pay-per-use allow-list"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("resource_type", "after", "message"),
+    [
+        (
+            "aws_dynamodb_table",
+            {"billing_mode": "PROVISIONED"},
+            "DynamoDB tables must use PAY_PER_REQUEST billing",
+        ),
+        (
+            "aws_cloudwatch_log_group",
+            {"retention_in_days": 30},
+            "log groups must keep data for 1 to 7 days",
+        ),
+        (
+            "aws_cloudwatch_log_group",
+            {"retention_in_days": 0},
+            "log groups must keep data for 1 to 7 days",
+        ),
+    ],
+)
+def test_approved_types_with_idle_cost_settings_fail(
+    resource_type: str, after: dict[str, object], message: str
+) -> None:
+    assert check_plan(plan(change(resource_type, after, actions=["update"]))) == [
+        f"{resource_type}.this: {message}"
+    ]
+
+
+def test_command_line_reports_violations_and_exit_code(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    good = tmp_path / "good.json"
+    good.write_text(json.dumps(plan(change("aws_iam_role"))))
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps(plan(change("aws_nat_gateway"))))
+
+    assert main([str(good)]) == 0
+    assert "pay-per-use policy passed" in capsys.readouterr().out
+    assert main([str(bad)]) == 1
+    assert "aws_nat_gateway is banned" in capsys.readouterr().out
+
+
+def test_module_entry_point_exits_with_the_policy_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps(plan(change("aws_kms_key"))))
+    monkeypatch.setattr("sys.argv", ["allowlist", str(bad)])
+    monkeypatch.delitem(sys.modules, "study_planner_infra.allowlist", raising=False)
+
+    with pytest.raises(SystemExit) as exited:
+        runpy.run_module("study_planner_infra.allowlist", run_name="__main__")
+
+    assert exited.value.code == 1

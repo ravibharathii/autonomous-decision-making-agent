@@ -1,13 +1,30 @@
 """Shared test doubles and fixtures."""
 
+import os
 from collections.abc import Iterator
+
+# Tests are hermetic: a shell that exports tracing or provider settings must not change them.
+for _name in ("OTEL_EXPORTER_OTLP_ENDPOINT", "TRACE_CONTENT", "MODEL_PROVIDER", "DATA_BACKEND"):
+    os.environ.pop(_name, None)
 
 import pytest
 from fastapi.testclient import TestClient
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from study_planner_api.domain import StudyPlan
 from study_planner_api.main import create_app
 from study_planner_api.repository import PlanAlreadyExistsError
+from study_planner_api.telemetry import SanitizingSpanExporter, install_telemetry
+
+# One global tracer provider per test session (OpenTelemetry allows setting it only once).
+# Spans pass through the same sanitizing exporter as production, into memory.
+TEST_EXPORTER = InMemorySpanExporter()
+TEST_SANITIZER = SanitizingSpanExporter(TEST_EXPORTER, capture_content=True)
+TEST_PROVIDER = TracerProvider()
+TEST_PROVIDER.add_span_processor(SimpleSpanProcessor(TEST_SANITIZER))
+install_telemetry(TEST_PROVIDER)
 
 
 class FakePlanRepository:
@@ -33,7 +50,23 @@ def repository() -> FakePlanRepository:
 
 @pytest.fixture
 def client(repository: FakePlanRepository) -> Iterator[TestClient]:
-    """Return a test client with isolated persistence."""
-    with TestClient(create_app(repository)) as test_client:
+    """Return a test client with isolated persistence and in-memory tracing."""
+    with TestClient(create_app(repository, tracer_provider=TEST_PROVIDER)) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def spans() -> Iterator[InMemorySpanExporter]:
+    """Return the in-memory span exporter, emptied, with content capture on."""
+    TEST_EXPORTER.clear()
+    TEST_SANITIZER.capture_content = True
+    yield TEST_EXPORTER
+    TEST_SANITIZER.capture_content = True
+
+
+@pytest.fixture
+def content_off(spans: InMemorySpanExporter) -> InMemorySpanExporter:
+    """Turn trace content capture off for one test, as TRACE_CONTENT=false does."""
+    TEST_SANITIZER.capture_content = False
+    return spans
 
