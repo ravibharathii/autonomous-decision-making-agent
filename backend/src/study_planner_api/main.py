@@ -1,6 +1,7 @@
 """Application entry point and HTTP contracts for the Study Planner API."""
 
 import logging
+import os
 from typing import Annotated, cast
 from uuid import UUID, uuid4
 
@@ -11,7 +12,9 @@ from pydantic import BaseModel, Field
 from study_planner_api.curricula import CurriculumNotFoundError, get_curriculum, list_curricula
 from study_planner_api.domain import PlanRequest, StudyPlan
 from study_planner_api.dynamodb_repository import DynamoDBPlanRepository
+from study_planner_api.explainer import PlanExplainer, explain_plan
 from study_planner_api.planner import create_plan
+from study_planner_api.providers import build_explainer, planner_timeout_seconds
 from study_planner_api.repository import PlanAlreadyExistsError, PlanRepository
 
 logger = logging.getLogger("study_planner_api")
@@ -21,7 +24,7 @@ class CreatePlanRequest(BaseModel):
     """Public request contract for creating a study plan."""
 
     subject_id: Annotated[str, Field(min_length=1)]
-    goal: Annotated[str, Field(min_length=1)]
+    goal: Annotated[str, Field(min_length=1, max_length=500)]
     weekly_minutes: Annotated[int, Field(gt=0)]
     target_weeks: Annotated[int, Field(gt=0)]
 
@@ -38,6 +41,21 @@ class ActivityResponse(BaseModel):
 
     sequence: int
     topic_id: str
+    explanation: str | None
+    suggested_minutes: int | None
+
+
+class GenerationResponse(BaseModel):
+    """How the plan was produced, for transparency and comparison with the baseline."""
+
+    source: str
+    provider: str
+    model_id: str
+    prompt_version: str
+    latency_ms: int
+    input_tokens: int | None
+    output_tokens: int | None
+    fallback_reason: str | None
 
 
 class PlanResponse(BaseModel):
@@ -52,6 +70,7 @@ class PlanResponse(BaseModel):
     weekly_minutes: int
     target_weeks: int
     activities: list[ActivityResponse]
+    generation: GenerationResponse | None
 
 
 def _response(plan: StudyPlan) -> PlanResponse:
@@ -65,11 +84,21 @@ def _response(plan: StudyPlan) -> PlanResponse:
         weekly_minutes=plan.weekly_minutes,
         target_weeks=plan.target_weeks,
         activities=[ActivityResponse(**activity.__dict__) for activity in plan.activities],
+        generation=GenerationResponse(**plan.generation.__dict__) if plan.generation else None,
     )
 
 
-def create_app(repository: PlanRepository | None = None) -> FastAPI:
-    """Create an application with an injectable authoritative repository."""
+def create_app(
+    repository: PlanRepository | None = None,
+    explainer: PlanExplainer | None = None,
+    timeout_seconds: float | None = None,
+) -> FastAPI:
+    """Create an application with injectable persistence and plan explainer.
+
+    Provider configuration is read here so an invalid setting stops the API at startup.
+    """
+    plan_explainer = explainer or build_explainer(os.environ)
+    explain_timeout = timeout_seconds or planner_timeout_seconds(os.environ)
     application = FastAPI(title="Study Planner API")
     application.add_middleware(
         CORSMiddleware,
@@ -101,18 +130,34 @@ def create_app(repository: PlanRepository | None = None) -> FastAPI:
                 status_code=404,
                 detail=f"Curriculum '{payload.subject_id}' was not found",
             ) from error
-        plan = create_plan(
+        baseline = create_plan(
             PlanRequest(**payload.model_dump()),
             curriculum,
             str(uuid4()),
             correlation_id,
         )
+        plan = explain_plan(baseline, curriculum, plan_explainer, explain_timeout)
         try:
             plans().create(plan)
         except PlanAlreadyExistsError as error:
             raise HTTPException(status_code=409, detail="Plan already exists") from error
         response.headers["X-Correlation-ID"] = correlation_id
-        logger.info("plan_created correlation_id=%s plan_id=%s", correlation_id, plan.plan_id)
+        generation = plan.generation
+        assert generation is not None
+        logger.info(
+            "plan_created correlation_id=%s plan_id=%s source=%s provider=%s model_id=%s "
+            "prompt_version=%s latency_ms=%s input_tokens=%s output_tokens=%s fallback_reason=%s",
+            correlation_id,
+            plan.plan_id,
+            generation.source,
+            generation.provider,
+            generation.model_id,
+            generation.prompt_version,
+            generation.latency_ms,
+            generation.input_tokens,
+            generation.output_tokens,
+            generation.fallback_reason,
+        )
         return _response(plan)
 
     @application.get("/plans/{plan_id}", response_model=PlanResponse)

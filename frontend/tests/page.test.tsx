@@ -21,9 +21,21 @@ const plan: api.Plan = {
   weekly_minutes: 300,
   target_weeks: 8,
   activities: [
-    { sequence: 1, topic_id: "agent-fundamentals" },
-    { sequence: 2, topic_id: "strands-fundamentals" }
-  ]
+    { sequence: 1, topic_id: "agent-fundamentals", explanation: null, suggested_minutes: null },
+    { sequence: 2, topic_id: "strands-fundamentals", explanation: null, suggested_minutes: null }
+  ],
+  generation: null
+};
+
+const generation: api.Generation = {
+  source: "agent",
+  provider: "fake",
+  model_id: "fake-explainer-v1",
+  prompt_version: "plan_explainer_v1",
+  latency_ms: 3,
+  input_tokens: 0,
+  output_tokens: 0,
+  fallback_reason: null
 };
 
 const subjects: api.Subject[] = [
@@ -85,6 +97,7 @@ describe("study planner page", () => {
 
     expect(await screen.findByRole("heading", { name: "Your study plan" })).toBeVisible();
     expect(api.getPlan).toHaveBeenCalledWith("plan-1");
+    expect(screen.queryByText(/Explained by|Baseline plan/)).toBeNull();
   });
 
   it("shows a useful error when the saved plan cannot be restored", async () => {
@@ -104,7 +117,9 @@ describe("study planner page", () => {
     const azurePlan: api.Plan = {
       ...plan,
       subject_id: "azure-ai-foundry",
-      activities: [{ sequence: 1, topic_id: "foundry-projects" }]
+      activities: [
+        { sequence: 1, topic_id: "foundry-projects", explanation: null, suggested_minutes: null }
+      ]
     };
     vi.mocked(api.createPlan).mockResolvedValue(azurePlan);
     const user = userEvent.setup();
@@ -152,5 +167,63 @@ describe("study planner page", () => {
     await waitFor(() => expect(api.listSubjects).toHaveBeenCalled());
     expect(screen.queryAllByRole("option")).toHaveLength(0);
     expect(screen.getByRole("button", { name: "Create study plan" })).toBeDisabled();
+  });
+
+  it("shows agent explanations, suggested minutes, and which model produced them", async () => {
+    localStorage.setItem("activePlanId", "plan-1");
+    vi.mocked(api.getPlan).mockResolvedValue({
+      ...plan,
+      activities: [
+        {
+          sequence: 1,
+          topic_id: "agent-fundamentals",
+          explanation: "Start here to learn how agents decide.",
+          suggested_minutes: 480
+        }
+      ],
+      generation
+    });
+
+    render(<Page />);
+
+    expect(await screen.findByText("Start here to learn how agents decide.")).toBeVisible();
+    expect(screen.getByText("480 min")).toBeVisible();
+    expect(screen.getByText("Explained by fake · fake-explainer-v1")).toBeVisible();
+  });
+
+  it("labels a baseline plan when the agent was unavailable", async () => {
+    localStorage.setItem("activePlanId", "plan-1");
+    vi.mocked(api.getPlan).mockResolvedValue({
+      ...plan,
+      generation: { ...generation, source: "baseline", fallback_reason: "timeout" }
+    });
+
+    render(<Page />);
+
+    expect(await screen.findByText("Baseline plan — agent unavailable")).toBeVisible();
+    expect(screen.queryByText(/ min$/)).toBeNull();
+  });
+
+  it("renders model text as plain text, never as markup", async () => {
+    localStorage.setItem("activePlanId", "plan-1");
+    const markup = '<img src="x" onerror="alert(1)">';
+    vi.mocked(api.getPlan).mockResolvedValue({
+      ...plan,
+      activities: [
+        { sequence: 1, topic_id: "agent-fundamentals", explanation: markup, suggested_minutes: 5 }
+      ],
+      generation
+    });
+
+    const { container } = render(<Page />);
+
+    expect(await screen.findByText(markup)).toBeVisible();
+    expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("limits the learning goal to 500 characters", () => {
+    render(<Page />);
+
+    expect(screen.getByLabelText("Learning goal")).toHaveAttribute("maxLength", "500");
   });
 });

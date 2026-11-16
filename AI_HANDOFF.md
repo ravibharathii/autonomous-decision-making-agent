@@ -111,7 +111,7 @@ If a decision changes the system beyond one slice, add an ADR under `docs/decisi
 
 ## 6. Current verified state
 
-### Slice 1 — deterministic study-plan creation: implemented, awaiting owner validation
+### Slice 1 — deterministic study-plan creation: validated by the owner on 2026-11-15
 
 The working journey is:
 
@@ -144,8 +144,26 @@ The disabled one-option subject dropdown looked broken. The owner chose Option B
 is a second fully working curriculum (with branching prerequisites), the UI loads subjects from
 `GET /subjects`, and the learner can plan either subject end to end. See AC-06, AC-07 and
 "Change 2" in `implementation-evidence.md`. Verified on 2026-11-15: 20 backend tests, 15 frontend
-tests and 3 Chromium tests, all with 100% coverage. Slice 1 again awaits owner validation in the
-browser.
+tests and 3 Chromium tests, all with 100% coverage. The owner validated Slice 1 in the browser on
+2026-11-15 (commit `72446f3`, branch `slice-01-create-plan`).
+
+### Slice 2 — Strands planning agent: validated by the owner on 2026-11-15
+
+A Strands agent explains each topic of the deterministic plan and gives it a 1–10 weight; code
+turns weights into minutes that sum exactly to the learner's budget. Wrong topics, schema
+failures, output-limit hits, model errors and timeouts fall back to the labelled baseline with a
+recorded reason. Switch providers with `./scripts/run-slice-02.sh [--fake|--local|--cloud]`
+(local default `gemma4:latest`; cloud needs `BEDROCK_MODEL_ID`, proven with
+`us.anthropic.claude-haiku-4-5-20251001-v1:0` in us-east-2).
+
+Final verification on 2026-11-15, `./scripts/verify-slice-02.sh` exit 0: 62 backend tests
+(397/397 statements, 52/52 branches), 19 frontend tests (100% on all four measures), lint, strict
+types, 0 npm vulnerabilities, production build, 5 Chromium tests. The opt-in real-model browser
+test passed against Ollama and Bedrock. Evidence:
+`docs/slices/slice-02-strands-planning-agent/implementation-evidence.md`.
+
+Next: Slice 3 (administrator-managed course material). Its acceptance criteria must be agreed
+before work starts.
 
 ## 7. Planned vertical-slice roadmap
 
@@ -168,6 +186,13 @@ provider adapter generic so AWS and Azure curricula use the same ingestion contr
 The learner marks progress, asks for a revision, and receives a new immutable plan version. Preserve
 history and explain what changed. Introduce bounded short-term agent memory only when its ownership,
 retention, deletion, and failure semantics are agreed.
+
+Owner decision (2026-11-15): Slice 4 also covers listing and reopening a learner's saved plans
+and their versions. Today only the most recent plan is restored (via `activePlanId` in browser
+storage), and other plans are reachable only by ID through `GET /plans/{plan_id}`. Before
+authentication (Slice 8), a learner can only be identified by an anonymous browser-held ID, which
+is not access control. The new "plans by learner" access pattern justifies its DynamoDB index
+under ADR 0001, and both the index and the anonymous ID belong in Slice 4's acceptance criteria.
 
 ### Slice 5 — bounded MCP tool invocation
 

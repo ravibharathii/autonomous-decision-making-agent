@@ -13,6 +13,19 @@ export type Subject = {
 export type PlanActivity = {
   sequence: number;
   topic_id: string;
+  explanation: string | null;
+  suggested_minutes: number | null;
+};
+
+export type Generation = {
+  source: "agent" | "baseline";
+  provider: string;
+  model_id: string;
+  prompt_version: string;
+  latency_ms: number;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  fallback_reason: string | null;
 };
 
 export type Plan = CreatePlanRequest & {
@@ -21,6 +34,7 @@ export type Plan = CreatePlanRequest & {
   version: number;
   status: string;
   activities: PlanActivity[];
+  generation: Generation | null;
 };
 
 const API_URL = "http://localhost:8000";

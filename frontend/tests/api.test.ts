@@ -11,7 +11,10 @@ const plan: Plan = {
   goal: "Deploy a working AgentCore agent",
   weekly_minutes: 300,
   target_weeks: 8,
-  activities: [{ sequence: 1, topic_id: "agent-fundamentals" }]
+  activities: [
+    { sequence: 1, topic_id: "agent-fundamentals", explanation: null, suggested_minutes: null }
+  ],
+  generation: null
 };
 
 afterEach(() => vi.unstubAllGlobals());

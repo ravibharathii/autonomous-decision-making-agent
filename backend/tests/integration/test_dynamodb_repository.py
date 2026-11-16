@@ -1,6 +1,7 @@
 """Integration tests for DynamoDB plan persistence."""
 
 import os
+from dataclasses import replace
 from uuid import uuid4
 
 import boto3
@@ -8,8 +9,10 @@ import pytest
 from botocore.exceptions import ClientError
 
 from study_planner_api.curricula import get_curriculum
-from study_planner_api.domain import PlanRequest
+from study_planner_api.domain import PlanRequest, StudyPlan
 from study_planner_api.dynamodb_repository import DynamoDBPlanRepository
+from study_planner_api.explainer import explain_plan
+from study_planner_api.fake_explainer import FakePlanExplainer
 from study_planner_api.planner import create_plan
 from study_planner_api.repository import PlanAlreadyExistsError
 
@@ -58,7 +61,7 @@ def repository(table: object) -> DynamoDBPlanRepository:
     return DynamoDBPlanRepository(table)
 
 
-def make_plan() -> object:
+def make_plan() -> StudyPlan:
     """Build one complete plan using the real curriculum."""
     plan_id = str(uuid4())
     return create_plan(
@@ -101,3 +104,30 @@ def test_repository_returns_none_for_unknown_plan(
 ) -> None:
     """An unknown partition has no domain representation."""
     assert repository.get(str(uuid4())) is None
+
+
+def test_repository_round_trips_agent_explanations_and_generation_metadata(
+    repository: DynamoDBPlanRepository,
+) -> None:
+    """Agent output and its generation metadata persist atomically with the plan."""
+    curriculum = get_curriculum("aws-bedrock-agentcore")
+    plan = explain_plan(make_plan(), curriculum, FakePlanExplainer(), timeout_seconds=5)
+    assert plan.generation is not None and plan.generation.source == "agent"
+
+    repository.create(plan)
+
+    assert repository.get(plan.plan_id) == plan
+
+
+def test_repository_round_trips_a_labelled_baseline_with_null_usage(
+    repository: DynamoDBPlanRepository,
+) -> None:
+    """A fallback plan keeps its reason and records absent token usage as absent."""
+    curriculum = get_curriculum("aws-bedrock-agentcore")
+    failing = replace(make_plan(), goal="Learn #fail-agent")
+    plan = explain_plan(failing, curriculum, FakePlanExplainer(), timeout_seconds=5)
+    assert plan.generation is not None and plan.generation.fallback_reason == "model_error"
+
+    repository.create(plan)
+
+    assert repository.get(plan.plan_id) == plan

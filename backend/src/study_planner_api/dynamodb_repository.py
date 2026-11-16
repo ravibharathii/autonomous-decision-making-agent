@@ -8,7 +8,7 @@ import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
-from study_planner_api.domain import PlanActivity, StudyPlan
+from study_planner_api.domain import GenerationMetadata, PlanActivity, StudyPlan
 from study_planner_api.repository import PlanAlreadyExistsError
 
 
@@ -47,6 +47,8 @@ class DynamoDBPlanRepository:
             "weekly_minutes": plan.weekly_minutes,
             "target_weeks": plan.target_weeks,
         }
+        if plan.generation is not None:
+            metadata["generation"] = dict(plan.generation.__dict__)
         transaction = [
             {
                 "Put": {
@@ -60,13 +62,7 @@ class DynamoDBPlanRepository:
             {
                 "Put": {
                     "TableName": self._table.name,
-                    "Item": {
-                        "PK": partition_key,
-                        "SK": f"ACTIVITY#{activity.sequence:04d}",
-                        "entity_type": "ACTIVITY",
-                        "sequence": activity.sequence,
-                        "topic_id": activity.topic_id,
-                    },
+                    "Item": _activity_item(partition_key, activity),
                 }
             }
             for activity in plan.activities
@@ -105,10 +101,47 @@ class DynamoDBPlanRepository:
                 PlanActivity(
                     sequence=_as_int(item["sequence"]),
                     topic_id=item["topic_id"],
+                    explanation=item.get("explanation"),
+                    suggested_minutes=_optional_int(item.get("suggested_minutes")),
                 )
                 for item in activity_items
             ),
+            generation=_generation(metadata.get("generation")),
         )
+
+
+def _activity_item(partition_key: str, activity: PlanActivity) -> dict[str, Any]:
+    item: dict[str, Any] = {
+        "PK": partition_key,
+        "SK": f"ACTIVITY#{activity.sequence:04d}",
+        "entity_type": "ACTIVITY",
+        "sequence": activity.sequence,
+        "topic_id": activity.topic_id,
+    }
+    if activity.explanation is not None:
+        item["explanation"] = activity.explanation
+        item["suggested_minutes"] = activity.suggested_minutes
+    return item
+
+
+def _generation(item: dict[str, Any] | None) -> GenerationMetadata | None:
+    """Rebuild generation metadata; plans created before Slice 2 have none."""
+    if item is None:
+        return None
+    return GenerationMetadata(
+        source=item["source"],
+        provider=item["provider"],
+        model_id=item["model_id"],
+        prompt_version=item["prompt_version"],
+        latency_ms=_as_int(item["latency_ms"]),
+        input_tokens=_optional_int(item.get("input_tokens")),
+        output_tokens=_optional_int(item.get("output_tokens")),
+        fallback_reason=item.get("fallback_reason"),
+    )
+
+
+def _optional_int(value: int | Decimal | None) -> int | None:
+    return None if value is None else int(value)
 
 
 def _as_int(value: int | Decimal) -> int:

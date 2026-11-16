@@ -25,4 +25,9 @@ def test_create_plan_logs_the_returned_correlation_id(
     correlation_id = response.headers["X-Correlation-ID"]
     UUID(correlation_id)
     assert any(correlation_id in record.message for record in typed_caplog.records)
-    assert all("Deploy a working" not in record.message for record in typed_caplog.records)
+    messages = [record.message for record in typed_caplog.records]
+    assert any(
+        "source=agent provider=fake model_id=fake-explainer-v1" in message for message in messages
+    )
+    assert all("Deploy a working" not in message for message in messages)
+    assert all("builds on the earlier steps" not in message for message in messages)

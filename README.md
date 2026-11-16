@@ -39,7 +39,7 @@ We will add one capability at a time and validate it before continuing:
 
 ## Slice 1: working vertical slice
 
-Slice 1 is implemented and awaiting owner validation. It deliberately establishes a deterministic baseline before Strands and
+Slice 1 is implemented and was validated by the owner on 2026-11-15. It deliberately establishes a deterministic baseline before Strands and
 Bedrock are introduced, so later agent decisions can be compared with known behavior.
 
 ```text
@@ -101,6 +101,24 @@ so saved plans are retained in the Docker volume.
 
 This one command starts DynamoDB Local, creates its table idempotently, runs every backend and
 frontend quality gate, creates a production build, and runs the real browser journey.
+
+## Slice 2: Strands planning agent
+
+Validated by the owner on 2026-11-15.
+
+A Strands agent adds a goal-specific explanation and suggested minutes to each planned topic. The
+topic order stays deterministic, and output that breaks the schema, the topic order or the time
+budget falls back to the labelled Slice 1 plan.
+
+```bash
+./scripts/run-slice-02.sh            # fake model: free and deterministic
+./scripts/run-slice-02.sh --local    # Ollama (OLLAMA_MODEL, default gemma4:latest)
+BEDROCK_MODEL_ID=us.anthropic.claude-opus-5-5 ./scripts/run-slice-02.sh --cloud   # Amazon Bedrock
+./scripts/verify-slice-02.sh         # every quality gate, no model cost
+```
+
+Opt-in real-model browser test (from `frontend/`), for example with Ollama:
+`MODEL_PROVIDER=ollama OLLAMA_MODEL=gemma4:latest PLANNER_TIMEOUT_SECONDS=180 npm run test:e2e:real`.
 
 ## Working agreement
 

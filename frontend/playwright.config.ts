@@ -18,7 +18,11 @@ export default defineConfig({
       cwd: "../backend",
       url: "http://127.0.0.1:8000/docs",
       reuseExistingServer: false,
-      timeout: 30_000
+      timeout: 30_000,
+      env: {
+        ...(process.env as Record<string, string>),
+        MODEL_PROVIDER: process.env.MODEL_PROVIDER ?? "fake"
+      }
     },
     {
       command: "npm run dev -- --hostname 127.0.0.1",

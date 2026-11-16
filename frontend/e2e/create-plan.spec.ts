@@ -64,3 +64,38 @@ test("plans and restores a learner-selected second subject", async ({ page }) =>
   await expect(page.getByText("Subject: Azure AI Foundry")).toBeVisible();
   await expect(page.locator(".plan ol li strong")).toHaveText(expectedOrder);
 });
+
+test.describe("Slice 2 agent explanations (fake provider)", () => {
+  test.skip(process.env.E2E_REAL_MODEL === "1", "fake-provider journeys only");
+
+  test("shows and restores an agent-explained plan", async ({ page }) => {
+    await page.goto("/");
+    await page.getByLabel("Learning goal").fill("Explain my AgentCore path");
+    await page.getByLabel("Minutes per week").fill("100");
+    await page.getByLabel("Target weeks").fill("5");
+    await page.getByRole("button", { name: "Create study plan" }).click();
+
+    await expect(page.getByText("Explained by fake · fake-explainer-v1")).toBeVisible();
+    await expect(page.locator(".plan .minutes")).toHaveText(Array(5).fill("100 min"));
+    await expect(page.locator(".plan .explanation").first()).toContainText("Step 1 of 5");
+
+    await page.reload();
+
+    await expect(page.getByText("Explained by fake · fake-explainer-v1")).toBeVisible();
+    await expect(page.locator(".plan .explanation")).toHaveCount(5);
+  });
+
+  test("falls back to a labelled baseline plan when the agent fails", async ({ page }) => {
+    await page.goto("/");
+    await page.getByLabel("Learning goal").fill("Trigger #fail-agent");
+    await page.getByRole("button", { name: "Create study plan" }).click();
+
+    await expect(page.getByText("Baseline plan — agent unavailable")).toBeVisible();
+    await expect(page.locator(".plan ol li")).toHaveCount(5);
+    await expect(page.locator(".plan .explanation")).toHaveCount(0);
+
+    await page.reload();
+
+    await expect(page.getByText("Baseline plan — agent unavailable")).toBeVisible();
+  });
+});

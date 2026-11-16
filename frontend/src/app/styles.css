@@ -53,6 +53,10 @@ button:disabled { opacity: .65; cursor: wait; }
 ol { list-style: none; margin: 0; padding: 0; display: grid; }
 li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding: 15px 0; }
 li > span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: .78rem; font-weight: 800; }
+.minutes { margin-left: 10px; color: var(--accent); font-size: .8rem; font-style: normal; font-weight: 700; }
+.explanation { margin: 6px 0 0; color: var(--muted); font-size: .9rem; line-height: 1.45; }
+.generation { display: inline-block; margin: 0 0 6px; border-radius: 999px; padding: 5px 10px; background: var(--accent-soft); color: var(--accent); font-size: .78rem; font-weight: 700; }
+.generation.fallback { background: #fdf0dc; color: #8a5300; }
 .correlation { color: var(--muted); font-size: .75rem; margin: 22px 0 0; word-break: break-all; }
 .empty-state { min-height: 360px; display: grid; place-content: center; text-align: center; color: var(--muted); }
 .empty-state > span { color: var(--accent); font-size: 4rem; font-weight: 800; opacity: .2; }

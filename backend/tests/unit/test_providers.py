@@ -1,0 +1,115 @@
+"""Unit tests for switching between fake, local (Ollama) and cloud (Bedrock) explainers."""
+
+import threading
+
+import pytest
+from strands.models.bedrock import BedrockModel
+from strands.models.ollama import OllamaModel
+
+from study_planner_api.explainer import ExplanationRequest
+from study_planner_api.fake_explainer import FakePlanExplainer
+from study_planner_api.providers import (
+    ProviderConfigurationError,
+    build_explainer,
+    model_max_tokens,
+    planner_timeout_seconds,
+)
+from study_planner_api.strands_explainer import StrandsPlanExplainer
+
+
+def request(goal: str = "Pass the exam") -> ExplanationRequest:
+    return ExplanationRequest(
+        subject_name="Test Subject",
+        goal=goal,
+        topic_ids=("basics", "advanced"),
+        weekly_minutes=60,
+        target_weeks=2,
+    )
+
+
+def test_fake_is_the_default_provider() -> None:
+    explainer = build_explainer({})
+
+    assert isinstance(explainer, FakePlanExplainer)
+    assert (explainer.provider, explainer.model_id) == ("fake", "fake-explainer-v1")
+
+
+def test_ollama_provider_builds_a_local_strands_model() -> None:
+    explainer = build_explainer(
+        {"MODEL_PROVIDER": "ollama", "OLLAMA_MODEL": "llama3.1:8b", "OLLAMA_HOST": "http://h:1"}
+    )
+
+    assert isinstance(explainer, StrandsPlanExplainer)
+    assert (explainer.provider, explainer.model_id) == ("ollama", "llama3.1:8b")
+    assert isinstance(explainer.model, OllamaModel)
+    assert explainer.model.host == "http://h:1"
+    assert explainer.model.get_config()["model_id"] == "llama3.1:8b"
+
+
+def test_bedrock_provider_builds_a_cloud_strands_model() -> None:
+    explainer = build_explainer(
+        {
+            "MODEL_PROVIDER": "bedrock",
+            "BEDROCK_MODEL_ID": "example.model",
+            "BEDROCK_REGION": "us-west-2",
+        }
+    )
+
+    assert isinstance(explainer, StrandsPlanExplainer)
+    assert (explainer.provider, explainer.model_id) == ("bedrock", "example.model")
+    assert isinstance(explainer.model, BedrockModel)
+    assert explainer.model.get_config()["model_id"] == "example.model"
+    assert explainer.model.client.meta.region_name == "us-west-2"
+
+
+@pytest.mark.parametrize(
+    ("env", "message"),
+    [
+        ({"MODEL_PROVIDER": "openai"}, "MODEL_PROVIDER must be one of fake, ollama, bedrock"),
+        ({"MODEL_PROVIDER": "ollama"}, "OLLAMA_MODEL is required"),
+        ({"MODEL_PROVIDER": "bedrock"}, "BEDROCK_MODEL_ID is required"),
+    ],
+)
+def test_invalid_provider_configuration_is_rejected(env: dict[str, str], message: str) -> None:
+    with pytest.raises(ProviderConfigurationError, match=message):
+        build_explainer(env)
+
+
+def test_planner_timeout_defaults_and_validates() -> None:
+    assert planner_timeout_seconds({}) == 60
+    assert planner_timeout_seconds({"PLANNER_TIMEOUT_SECONDS": "2.5"}) == 2.5
+    for invalid in ("0", "-1", "soon"):
+        with pytest.raises(ProviderConfigurationError, match="PLANNER_TIMEOUT_SECONDS"):
+            planner_timeout_seconds({"PLANNER_TIMEOUT_SECONDS": invalid})
+
+
+def test_fake_explainer_returns_a_valid_budgeted_explanation() -> None:
+    result = FakePlanExplainer().explain(request(), threading.Event())
+
+    assert [item.topic_id for item in result.explanation.activities] == ["basics", "advanced"]
+    assert [item.weight for item in result.explanation.activities] == [1, 1]
+    assert all(item.explanation for item in result.explanation.activities)
+    assert (result.input_tokens, result.output_tokens) == (0, 0)
+
+
+def test_fake_explainer_can_simulate_a_model_failure_for_acceptance_tests() -> None:
+    with pytest.raises(RuntimeError, match="simulated"):
+        FakePlanExplainer().explain(request("Pass #fail-agent"), threading.Event())
+
+
+def test_output_token_limit_defaults_and_is_applied_to_both_real_providers() -> None:
+    assert model_max_tokens({}) == 4096
+    ollama = build_explainer(
+        {"MODEL_PROVIDER": "ollama", "OLLAMA_MODEL": "m", "MODEL_MAX_TOKENS": "6000"}
+    )
+    bedrock = build_explainer(
+        {"MODEL_PROVIDER": "bedrock", "BEDROCK_MODEL_ID": "b", "MODEL_MAX_TOKENS": "3000"}
+    )
+
+    assert isinstance(ollama, StrandsPlanExplainer)
+    assert isinstance(bedrock, StrandsPlanExplainer)
+    assert ollama.model.get_config()["max_tokens"] == 6000
+    assert bedrock.model.get_config()["max_tokens"] == 3000
+    for invalid in ("0", "-5", "many", "1.5"):
+        with pytest.raises(ProviderConfigurationError, match="MODEL_MAX_TOKENS"):
+            model_max_tokens({"MODEL_MAX_TOKENS": invalid})

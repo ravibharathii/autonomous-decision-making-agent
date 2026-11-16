@@ -2,7 +2,14 @@
 
 import { FormEvent, useEffect, useState } from "react";
 
-import { createPlan, getPlan, listSubjects, type Plan, type Subject } from "@/lib/api";
+import {
+  createPlan,
+  getPlan,
+  listSubjects,
+  type Generation,
+  type Plan,
+  type Subject
+} from "@/lib/api";
 
 
 function topicLabel(topicId: string): string {
@@ -14,6 +21,20 @@ function topicLabel(topicId: string): string {
 
 function subjectName(subjects: Subject[], subjectId: string): string {
   return subjects.find((subject) => subject.subject_id === subjectId)?.display_name ?? subjectId;
+}
+
+function GenerationLabel({ generation }: { generation: Generation | null }) {
+  if (!generation) {
+    return null;
+  }
+  if (generation.source === "agent") {
+    return (
+      <p className="generation">
+        Explained by {generation.provider} · {generation.model_id}
+      </p>
+    );
+  }
+  return <p className="generation fallback">Baseline plan — agent unavailable</p>;
 }
 
 export default function Page() {
@@ -100,6 +121,7 @@ export default function Page() {
               <textarea
                 value={goal}
                 onChange={(event) => setGoal(event.target.value)}
+                maxLength={500}
                 required
                 rows={3}
               />
@@ -148,11 +170,20 @@ export default function Page() {
               </div>
               <p className="subject">Subject: {subjectName(subjects, plan.subject_id)}</p>
               <p className="goal">{plan.goal}</p>
+              <GenerationLabel generation={plan.generation} />
               <ol>
                 {plan.activities.map((activity) => (
                   <li key={activity.topic_id}>
                     <span>{activity.sequence}</span>
-                    <strong>{topicLabel(activity.topic_id)}</strong>
+                    <div>
+                      <strong>{topicLabel(activity.topic_id)}</strong>
+                      {activity.suggested_minutes ? (
+                        <em className="minutes">{activity.suggested_minutes} min</em>
+                      ) : null}
+                      {activity.explanation ? (
+                        <p className="explanation">{activity.explanation}</p>
+                      ) : null}
+                    </div>
                   </li>
                 ))}
               </ol>

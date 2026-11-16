@@ -2,10 +2,12 @@
 
 from uuid import UUID
 
+import pytest
 from fastapi.testclient import TestClient
 
 from study_planner_api.domain import StudyPlan
 from study_planner_api.main import create_app
+from study_planner_api.providers import ProviderConfigurationError
 from study_planner_api.repository import PlanAlreadyExistsError
 
 
@@ -35,12 +37,36 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
         "weekly_minutes": request["weekly_minutes"],
         "target_weeks": request["target_weeks"],
         "activities": [
-            {"sequence": 1, "topic_id": "agent-fundamentals"},
-            {"sequence": 2, "topic_id": "strands-fundamentals"},
-            {"sequence": 3, "topic_id": "bedrock-models"},
-            {"sequence": 4, "topic_id": "tools-and-mcp"},
-            {"sequence": 5, "topic_id": "agentcore-runtime"},
+            {
+                "sequence": index,
+                "topic_id": topic_id,
+                "explanation": (
+                    f"Step {index} of 5 in AWS Bedrock AgentCore: "
+                    "builds on the earlier steps toward your goal."
+                ),
+                "suggested_minutes": 480,
+            }
+            for index, topic_id in enumerate(
+                [
+                    "agent-fundamentals",
+                    "strands-fundamentals",
+                    "bedrock-models",
+                    "tools-and-mcp",
+                    "agentcore-runtime",
+                ],
+                start=1,
+            )
         ],
+        "generation": {
+            "source": "agent",
+            "provider": "fake",
+            "model_id": "fake-explainer-v1",
+            "prompt_version": "plan_explainer_v2",
+            "latency_ms": body["generation"]["latency_ms"],
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "fallback_reason": None,
+        },
     }
 
 
@@ -164,11 +190,53 @@ def test_create_plan_for_azure_ai_foundry_respects_branching_prerequisites(
     assert response.status_code == 201
     body = response.json()
     assert body["subject_id"] == "azure-ai-foundry"
-    assert body["activities"] == [
-        {"sequence": 1, "topic_id": "agent-fundamentals"},
-        {"sequence": 2, "topic_id": "foundry-projects"},
-        {"sequence": 3, "topic_id": "azure-openai-models"},
-        {"sequence": 4, "topic_id": "foundry-agent-service"},
-        {"sequence": 5, "topic_id": "tools-and-connectors"},
-        {"sequence": 6, "topic_id": "evaluation-and-tracing"},
+    assert [(a["sequence"], a["topic_id"]) for a in body["activities"]] == [
+        (1, "agent-fundamentals"),
+        (2, "foundry-projects"),
+        (3, "azure-openai-models"),
+        (4, "foundry-agent-service"),
+        (5, "tools-and-connectors"),
+        (6, "evaluation-and-tracing"),
     ]
+
+
+VALID_REQUEST = {
+    "subject_id": "aws-bedrock-agentcore",
+    "goal": "Deploy a working AgentCore agent",
+    "weekly_minutes": 300,
+    "target_weeks": 8,
+}
+
+
+def test_agent_failure_still_creates_a_labelled_baseline_plan(client: TestClient) -> None:
+    response = client.post("/plans", json={**VALID_REQUEST, "goal": "Learn #fail-agent"})
+
+    assert response.status_code == 201
+    body = response.json()
+    assert [a["topic_id"] for a in body["activities"]][0] == "agent-fundamentals"
+    assert all(a["explanation"] is None for a in body["activities"])
+    assert all(a["suggested_minutes"] is None for a in body["activities"])
+    assert body["generation"]["source"] == "baseline"
+    assert body["generation"]["fallback_reason"] == "model_error"
+    assert body["generation"]["input_tokens"] is None
+
+
+def test_goal_is_limited_to_500_characters(client: TestClient) -> None:
+    assert client.post("/plans", json={**VALID_REQUEST, "goal": "g" * 500}).status_code == 201
+    assert client.post("/plans", json={**VALID_REQUEST, "goal": "g" * 501}).status_code == 422
+
+
+def test_invalid_provider_configuration_stops_the_application(monkeypatch: object) -> None:
+    typed_monkeypatch = monkeypatch
+    typed_monkeypatch.setenv("MODEL_PROVIDER", "openai")
+
+    with pytest.raises(ProviderConfigurationError, match="MODEL_PROVIDER must be one of"):
+        create_app(ConflictingFreeRepository())
+
+
+class ConflictingFreeRepository:
+    def create(self, plan: StudyPlan) -> None:
+        return None
+
+    def get(self, plan_id: str) -> StudyPlan | None:
+        return None

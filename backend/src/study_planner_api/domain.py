@@ -40,6 +40,22 @@ class PlanActivity:
 
     sequence: int
     topic_id: str
+    explanation: str | None = None
+    suggested_minutes: int | None = None
+
+
+@dataclass(frozen=True)
+class GenerationMetadata:
+    """How a plan was produced: by the agent, or by the deterministic baseline fallback."""
+
+    source: str
+    provider: str
+    model_id: str
+    prompt_version: str
+    latency_ms: int
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    fallback_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -55,4 +71,5 @@ class StudyPlan:
     weekly_minutes: int
     target_weeks: int
     activities: tuple[PlanActivity, ...]
+    generation: GenerationMetadata | None = None
 
