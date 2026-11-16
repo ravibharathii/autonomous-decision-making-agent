@@ -13,8 +13,10 @@ The product must remain domain-neutral. A curriculum is replaceable configuratio
 system can support AWS Bedrock AgentCore, Azure AI Foundry, or another subject without rewriting
 the planning core.
 
-The learning objective is as important as the software. The AI assistant must explain meaningful
-design decisions and leave the human owner responsible for product, risk, and release decisions.
+The learning objective is as important as the software. The primary purpose is for the owner to
+learn AWS Bedrock and Bedrock AgentCore features by building and deploying them in AWS. The AI
+assistant must teach before and after every slice (section 4.1), explain meaningful design
+decisions, and leave the human owner responsible for product, risk, and release decisions.
 
 ## 2. Non-negotiable working rules
 
@@ -27,7 +29,7 @@ design decisions and leave the human owner responsible for product, risk, and re
 5. Maintain 100% statement, branch, function, and line coverage for handwritten executable Python
    and TypeScript. Coverage is a gate, not a substitute for meaningful assertions.
 6. DynamoDB is the default authoritative database unless an Architecture Decision Record changes
-   that decision.
+   that decision. Cloud infrastructure is pay-per-use only and provisioned per slice (ADR 0002).
 7. Use Python for the backend and Strands when agent behavior is introduced.
 8. Prefer deterministic behavior before probabilistic behavior. Keep deterministic policies,
    validation, authorization, and invariants outside the model.
@@ -37,6 +39,8 @@ design decisions and leave the human owner responsible for product, risk, and re
     environment files.
 11. Explain what changed, why it changed, how it was verified, and what decision is required next.
 12. Do not silently expand scope. Record new ideas in the backlog and finish the active slice first.
+13. Teach before and after every slice. No slice starts before its learning brief has been
+    presented, and no slice is done before its learning debrief has been presented (section 4.1).
 
 ## 3. Human and AI responsibilities
 
@@ -65,10 +69,39 @@ The AI must not substitute its preference for a missing product or risk decision
 Every slice follows the same sequence:
 
 ```text
-Problem -> User journey -> Acceptance criteria -> Risks -> Tests fail
+Learning brief -> Problem -> User journey -> Acceptance criteria -> Risks -> Tests fail
         -> Minimal implementation -> Tests pass -> Real browser proof
-        -> Security/cost/operations checks -> Evidence -> Human validation
+        -> Security/cost/operations checks -> Evidence -> Learning debrief -> Human validation
 ```
+
+### 4.1 Teaching protocol
+
+**Before building (learning brief).** Present it to the owner, discuss it, and save it as
+`learning-brief.md` before acceptance criteria are finalised. It covers:
+
+- the AWS Bedrock or AgentCore features the slice uses, and the problem each one solves;
+- how each feature works: the main concepts, the API or console surface, and how the pieces fit
+  together (with a small diagram when it helps);
+- where the feature sits in the architecture of this system, and what we deliberately leave out;
+- alternatives and trade-offs, including the non-AWS or local option;
+- the cost model and limits that matter, applying ADR 0002;
+- security, IAM permissions and failure modes to expect;
+- what the owner should observe in the AWS console or logs while we build;
+- links to the official AWS documentation to read.
+
+**After building (learning debrief).** Present it, answer questions, and save it as
+`learning-debrief.md` before asking the owner to validate. It covers:
+
+- what was built, mapped back to each feature from the brief;
+- how the feature actually behaved, including surprises, defects and limits we hit;
+- a guided walkthrough of the deployed resources in the AWS console, CLI or logs;
+- actual measured cost, latency and token usage;
+- what changes in a production setting;
+- three to five check-your-understanding questions and one hands-on exercise for the owner;
+- what the next slice will build on.
+
+Teaching uses plain language, explains AWS terms the first time they appear, and adapts to the
+owner's questions. Explain rather than just assert: show the request, the IAM policy, the trace.
 
 ### Definition of Ready
 
@@ -80,7 +113,8 @@ A slice may begin only when it has:
 - numbered acceptance criteria, including failure behavior;
 - data ownership and persistence decisions;
 - security, privacy, cost, and observability considerations;
-- a test plan for unit, contract, integration, and browser layers as applicable.
+- a test plan for unit, contract, integration, and browser layers as applicable;
+- a learning brief that has been presented to and discussed with the owner.
 
 ### Definition of Done
 
@@ -94,6 +128,7 @@ A slice is done only when:
 - correlation and diagnostic information exist without leaking secrets;
 - startup and verification instructions work from the repository root;
 - implementation evidence records commands, results, defects found, and remaining limitations;
+- the learning debrief has been presented to the owner;
 - the owner has validated the behavior before the next slice starts.
 
 ## 5. Required slice artifacts
@@ -101,10 +136,12 @@ A slice is done only when:
 Create these files under `docs/slices/<slice-id>/` before implementation:
 
 ```text
+learning-brief.md          before: Bedrock/AgentCore features, concepts, costs, docs to read
 brief.md                   problem, user, journey, scope, decisions
 acceptance-criteria.md     numbered Given/When/Then outcomes
 test-plan.md               test pyramid, failure cases, quality gates
 implementation-evidence.md commands, results, defects, limitations
+learning-debrief.md        after: what we learned, console walkthrough, questions, exercise
 ```
 
 If a decision changes the system beyond one slice, add an ADR under `docs/decisions/`.
@@ -162,12 +199,28 @@ types, 0 npm vulnerabilities, production build, 5 Chromium tests. The opt-in rea
 test passed against Ollama and Bedrock. Evidence:
 `docs/slices/slice-02-strands-planning-agent/implementation-evidence.md`.
 
-Next: Slice 3 (administrator-managed course material). Its acceptance criteria must be agreed
-before work starts.
+Next: Slice 3a (AWS infrastructure baseline and end-to-end observability). Its learning brief must
+be presented and its acceptance criteria agreed before work starts.
 
 ## 7. Planned vertical-slice roadmap
 
 This roadmap is directional. Acceptance criteria must be agreed before each slice begins.
+
+### Bedrock learning map
+
+Each slice is chosen to teach specific AWS features. Confirm current feature names, regions and
+pricing against AWS documentation in the learning brief, because these services change quickly.
+
+| Slice | AWS Bedrock / AgentCore features to learn |
+| --- | --- |
+| 2 (done) | Bedrock model access, inference profiles, the Converse API (via Strands `BedrockModel`), structured output, token usage |
+| 3a | Terraform for AWS (state, IAM role for Bedrock, budgets, DynamoDB), end-to-end OpenTelemetry tracing of model calls to a local viewer and CloudWatch / X-Ray (ADR 0003) |
+| 3b | Embeddings, Bedrock Knowledge Bases or a pay-per-use vector store, retrieval with citations, the first agentic tool loop |
+| 4 | AgentCore Memory (short-term and long-term), decision-making with recorded progress |
+| 5 | AgentCore Gateway (tools as MCP), AgentCore Identity, human approval for external actions |
+| 6 | Bedrock Guardrails, model evaluation, alerts and dashboards on the Slice 3 traces, cost attribution |
+| 7 | AgentCore Runtime deployment, environment separation |
+| 8 | Hosted frontend, authenticated access to the deployed agent |
 
 ### Slice 2 — local Strands planning agent
 
@@ -175,11 +228,43 @@ The learner submits the same request and receives a schema-valid plan created th
 agent. Retain deterministic prerequisite validation and persistence. Capture model, prompt version,
 latency, token usage, and fallback behavior. Compare the result with the Slice 1 baseline.
 
-### Slice 3 — administrator-managed course material
+Owner decision (2026-11-15): until Slice 7 the API and UI run on the owner's machine. From Slice 3a
+they use real AWS resources created by Terraform (the Bedrock IAM role, DynamoDB, CloudWatch / X-Ray
+traces). Slice 7 deploys the agent to AgentCore Runtime.
+
+Owner decision (2026-11-15): Slice 3 is split into 3a and 3b so each stays a small, independently
+useful vertical slice.
+
+### Slice 3a — AWS infrastructure baseline and end-to-end observability
+
+The owner can see every step of a plan request, including each Bedrock model call, in a local trace
+viewer and in CloudWatch / X-Ray, and the AWS resources the app uses are created by Terraform under
+cost and permission controls.
+
+- Terraform baseline (ADR 0002): remote state in S3 with native locking, the $5 AWS Budget alert,
+  `project` and `slice` cost tags, a least-privilege IAM role that may invoke only the approved
+  Bedrock models, and the real on-demand DynamoDB table. Build checks: `terraform fmt`,
+  `terraform validate`, `checkov`, the banned-resource policy, and `infracost` with the $1 per month
+  idle ceiling. `make cloud-up` and `make cloud-down`.
+- Tracing (ADR 0003) of the existing Slice 2 flow: API request and response, planner, agent run,
+  model calls, validation and fallback, and AWS SDK calls, with full content in traces and none in
+  logs, a `TRACE_CONTENT` switch, and no secrets. Exported over OTLP to a free local viewer in
+  Docker Compose and to CloudWatch / X-Ray with 7-day retention.
+- No new learner-facing feature: the value is visibility, cost control and least privilege.
+
+### Slice 3b — administrator-managed course material and the first agentic loop
 
 A course administrator registers a subject and approved official sources. The system ingests,
 versions, validates, and retrieves grounded material. A learner's plan cites its sources. Keep the
 provider adapter generic so AWS and Azure curricula use the same ingestion contract.
+
+- Embeddings and a pay-per-use vector store (ADR 0002). OpenSearch Serverless is not allowed;
+  confirm in the learning brief whether Bedrock Knowledge Bases support S3 Vectors.
+- The first bounded agentic loop. The agent calls a read-only retrieval tool (for example
+  `search_course_material`), decides whether to search again, and cites what it used. Required
+  controls: a turn limit (Strands `Limits`), token and wall-clock budgets, a single allow-listed
+  tool, and the existing deterministic output validation with labelled baseline fallback.
+- Every tool call and retrieval is visible in the Slice 3a traces from the first run.
 
 ### Slice 4 — learner progress and plan revision
 
@@ -193,6 +278,11 @@ storage), and other plans are reachable only by ID through `GET /plans/{plan_id}
 authentication (Slice 8), a learner can only be identified by an anonymous browser-held ID, which
 is not access control. The new "plans by learner" access pattern justifies its DynamoDB index
 under ADR 0001, and both the index and the anonymous ID belong in Slice 4's acceptance criteria.
+
+Owner decision (2026-11-15): Slice 4's main feature is the Chapter 5 autonomous decision-making
+agent from the README goal. Given the learner's goal, available time and recorded progress, it
+chooses the single best next study activity, explains why, and checks the choice against
+deterministic rules (prerequisites, time) before presenting it.
 
 ### Slice 5 — bounded MCP tool invocation
 
@@ -208,7 +298,8 @@ and model-cost attribution.
 
 ### Slice 7 — AWS infrastructure and AgentCore deployment
 
-Provision isolated AWS resources with Terraform, least-privilege IAM, encryption, logging, budgets,
+Per ADR 0002, earlier slices provision their own resources; this slice adds environment separation
+and deploys the agent. Provision isolated AWS resources with Terraform, least-privilege IAM, encryption, logging, budgets,
 and environment separation. Deploy the tested agent to Bedrock AgentCore and repeat the same
 contract and acceptance journey remotely.
 
@@ -248,6 +339,7 @@ At the beginning of a working session, the assistant must:
    instructions.
 2. Inspect the working tree and preserve unrelated or user-owned changes.
 3. Run or inspect the active slice verification command before assuming the current state.
+   If a new slice is about to start, present its learning brief first.
 4. State the active slice, the last verified state, and the single next action.
 5. Ask for a decision only when it materially changes behavior, risk, cost, or scope.
 6. Implement only the approved slice and update its evidence before stopping.
@@ -275,8 +367,10 @@ Inspect the working tree without overwriting unrelated changes. Report:
 Use Python for the backend, Strands for agent behavior, and DynamoDB as the default authoritative
 database. Work test-first and require 100% statement, branch, function, and line coverage for
 handwritten executable code. Every deliverable must be a working vertical slice. Do not begin a new
-slice or expand scope until I approve it. Explain important decisions in plain language and update
-implementation-evidence.md with actual commands and results.
+slice or expand scope until I approve it. My goal is to learn AWS Bedrock and AgentCore by building
+and deploying in AWS: teach me with a learning brief before each slice and a learning debrief after
+it, as described in AI_HANDOFF.md section 4.1. Explain important decisions in plain language and
+update implementation-evidence.md with actual commands and results.
 ```
 
 ## 11. End-of-session handoff
@@ -289,6 +383,7 @@ Before ending, every assistant must record:
 - defects discovered and how they were resolved;
 - open decisions, risks, and known limitations;
 - the next smallest recommended action;
+- whether the learning brief and debrief for the active slice have been presented;
 - whether changes were committed or pushed.
 
 Never claim a slice is complete based only on unit tests or code coverage.
