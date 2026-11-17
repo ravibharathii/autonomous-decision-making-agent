@@ -1,0 +1,103 @@
+"""Choose the course material adapters from the environment (validated at startup).
+
+COURSE_MATERIAL_BACKEND=local (default): files under COURSE_MATERIAL_DIR and local search, $0.
+COURSE_MATERIAL_BACKEND=aws: S3 documents and Knowledge Base ingestion with the *admin* role's
+credentials (ADMIN_AWS_*), Retrieve with the app's own credentials. Never mixed.
+"""
+
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import boto3
+
+from study_planner_api.aws_course_material import (
+    KnowledgeBaseIngestion,
+    KnowledgeBaseRetriever,
+    S3DocumentStore,
+)
+from study_planner_api.course_material import CourseMaterialService
+from study_planner_api.curricula import list_curricula
+from study_planner_api.local_course_material import (
+    LocalDocumentStore,
+    LocalIngestion,
+    LocalRetriever,
+)
+from study_planner_api.source_registry import DynamoDBSourceRegistry
+
+AWS_SETTINGS = (
+    "KNOWLEDGE_BASE_ID",
+    "DATA_SOURCE_ID",
+    "DOCUMENTS_BUCKET",
+    "ADMIN_AWS_ACCESS_KEY_ID",
+    "ADMIN_AWS_SECRET_ACCESS_KEY",
+    "ADMIN_AWS_SESSION_TOKEN",
+)
+
+
+class CourseMaterialConfigurationError(ValueError):
+    """Raised at startup when the course material settings are invalid."""
+
+
+def utc_now() -> str:
+    """Millisecond UTC timestamps, so two uploads in the same second still order correctly."""
+    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def course_material_factory(
+    env: Mapping[str, str], make_table: Callable[[], Any]
+) -> Callable[[], CourseMaterialService]:
+    """Validate settings now; return a function that connects on first use."""
+    backend = env.get("COURSE_MATERIAL_BACKEND", "local").strip()
+    subjects = [curriculum.subject_id for curriculum in list_curricula()]
+
+    if backend == "local":
+        root = Path(env.get("COURSE_MATERIAL_DIR", ".course-material"))
+
+        def local() -> CourseMaterialService:
+            return CourseMaterialService(
+                subjects=subjects,
+                store=LocalDocumentStore(root),
+                registry=DynamoDBSourceRegistry(make_table()),
+                ingestion=LocalIngestion(root, now=utc_now),
+                retriever=LocalRetriever(root),
+                now=utc_now,
+            )
+
+        return local
+
+    if backend == "aws":
+        missing = [name for name in AWS_SETTINGS if not env.get(name)]
+        if missing:
+            raise CourseMaterialConfigurationError(
+                "COURSE_MATERIAL_BACKEND=aws needs " + ", ".join(missing)
+            )
+        region = env.get("KNOWLEDGE_BASE_REGION", "us-east-2")
+
+        def aws() -> CourseMaterialService:
+            admin = boto3.Session(
+                aws_access_key_id=env["ADMIN_AWS_ACCESS_KEY_ID"],
+                aws_secret_access_key=env["ADMIN_AWS_SECRET_ACCESS_KEY"],
+                aws_session_token=env["ADMIN_AWS_SESSION_TOKEN"],
+                region_name=region,
+            )
+            return CourseMaterialService(
+                subjects=subjects,
+                store=S3DocumentStore(admin.client("s3"), env["DOCUMENTS_BUCKET"]),
+                registry=DynamoDBSourceRegistry(make_table()),
+                ingestion=KnowledgeBaseIngestion(
+                    admin.client("bedrock-agent"), env["KNOWLEDGE_BASE_ID"], env["DATA_SOURCE_ID"]
+                ),
+                retriever=KnowledgeBaseRetriever(
+                    boto3.client("bedrock-agent-runtime", region_name=region),
+                    env["KNOWLEDGE_BASE_ID"],
+                ),
+                now=utc_now,
+            )
+
+        return aws
+
+    raise CourseMaterialConfigurationError(
+        f"COURSE_MATERIAL_BACKEND must be local or aws; got '{backend}'"
+    )

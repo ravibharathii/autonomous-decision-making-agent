@@ -16,7 +16,8 @@ REDACTED = "[REDACTED]"
 
 # Attribute keys that carry learner or model content. Removed when TRACE_CONTENT=false.
 _CONTENT_KEY = re.compile(
-    r"(\.body$|messages|prompt|completion|content|system_instructions|tool\.call\.(arguments|result))"
+    r"(\.body$|messages|prompt|completion|content|system_instructions|tool\.call\.(arguments|result)"
+    r"|retrieval\.query)"
 )
 # Attribute keys whose values are always secret.
 _SECRET_KEY = re.compile(r"(authorization|cookie|x-amz-security-token|api[_-]?key)", re.IGNORECASE)

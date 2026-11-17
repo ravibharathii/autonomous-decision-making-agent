@@ -9,3 +9,19 @@ output "table_name" {
 output "region" {
   value = var.region
 }
+
+output "admin_role_arn" {
+  value = aws_iam_role.admin.arn
+}
+
+output "documents_bucket" {
+  value = aws_s3_bucket.documents.bucket
+}
+
+output "knowledge_base_id" {
+  value = aws_bedrockagent_knowledge_base.courses.id
+}
+
+output "data_source_id" {
+  value = aws_bedrockagent_data_source.documents.data_source_id
+}

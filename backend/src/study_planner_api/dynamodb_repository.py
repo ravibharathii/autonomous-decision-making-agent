@@ -108,7 +108,13 @@ class DynamoDBPlanRepository:
 
 
 def repository_factory(env: Mapping[str, str]) -> Callable[[], DynamoDBPlanRepository]:
-    """Validate DATA_BACKEND now and return a function that connects on first use.
+    """Validate DATA_BACKEND now and return a function that connects on first use."""
+    make_table = table_factory(env)
+    return lambda: DynamoDBPlanRepository(make_table())
+
+
+def table_factory(env: Mapping[str, str]) -> Callable[[], Any]:
+    """Validate DATA_BACKEND now and return a function that opens the table on first use.
 
     local: DynamoDB Local with dummy credentials (development and tests).
     aws:   the real table, using the standard AWS credential chain (for example an assumed role
@@ -118,7 +124,7 @@ def repository_factory(env: Mapping[str, str]) -> Callable[[], DynamoDBPlanRepos
     table_name = env.get("DYNAMODB_TABLE_NAME", "study-planner")
     if backend == "local":
 
-        def local() -> DynamoDBPlanRepository:
+        def local() -> Any:
             resource = boto3.resource(
                 "dynamodb",
                 endpoint_url=env.get("DYNAMODB_ENDPOINT_URL", "http://localhost:8001"),
@@ -126,16 +132,16 @@ def repository_factory(env: Mapping[str, str]) -> Callable[[], DynamoDBPlanRepos
                 aws_access_key_id="local",
                 aws_secret_access_key="local",
             )
-            return DynamoDBPlanRepository(resource.Table(table_name))
+            return resource.Table(table_name)
 
         return local
     if backend == "aws":
 
-        def aws() -> DynamoDBPlanRepository:
+        def aws() -> Any:
             resource = boto3.resource(
                 "dynamodb", region_name=env.get("DYNAMODB_REGION", "us-east-2")
             )
-            return DynamoDBPlanRepository(resource.Table(table_name))
+            return resource.Table(table_name)
 
         return aws
     raise RepositoryConfigurationError(f"DATA_BACKEND must be local or aws; got '{backend}'")
@@ -178,4 +184,3 @@ def _optional_int(value: int | Decimal | None) -> int | None:
 def _as_int(value: int | Decimal) -> int:
     """Normalize DynamoDB numeric values for the domain model."""
     return int(value)
-

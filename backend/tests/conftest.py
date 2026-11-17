@@ -4,7 +4,14 @@ import os
 from collections.abc import Iterator
 
 # Tests are hermetic: a shell that exports tracing or provider settings must not change them.
-for _name in ("OTEL_EXPORTER_OTLP_ENDPOINT", "TRACE_CONTENT", "MODEL_PROVIDER", "DATA_BACKEND"):
+for _name in (
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "TRACE_CONTENT",
+    "MODEL_PROVIDER",
+    "DATA_BACKEND",
+    "COURSE_MATERIAL_BACKEND",
+    "ADMIN_TOKEN",
+):
     os.environ.pop(_name, None)
 
 import pytest
@@ -56,6 +63,12 @@ def client(repository: FakePlanRepository) -> Iterator[TestClient]:
 
 
 @pytest.fixture
+def tracer_provider() -> TracerProvider:
+    """The session's test tracer provider (never import conftest as a module: it would copy it)."""
+    return TEST_PROVIDER
+
+
+@pytest.fixture
 def spans() -> Iterator[InMemorySpanExporter]:
     """Return the in-memory span exporter, emptied, with content capture on."""
     TEST_EXPORTER.clear()
@@ -69,4 +82,3 @@ def content_off(spans: InMemorySpanExporter) -> InMemorySpanExporter:
     """Turn trace content capture off for one test, as TRACE_CONTENT=false does."""
     TEST_SANITIZER.capture_content = False
     return spans
-

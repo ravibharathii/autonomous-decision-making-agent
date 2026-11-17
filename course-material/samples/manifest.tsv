@@ -1,0 +1,9 @@
+# subject_id	file	title	official_url	version
+aws-bedrock-agentcore	agentcore-overview.md	Amazon Bedrock AgentCore overview	https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html	2026-11
+aws-bedrock-agentcore	agentcore-runtime.md	AgentCore Runtime	https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agents-tools-runtime.html	2026-11
+aws-bedrock-agentcore	agentcore-gateway.md	AgentCore Gateway	https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway.html	2026-11
+aws-bedrock-agentcore	bedrock-converse.md	Amazon Bedrock Converse API	https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html	2026-11
+aws-bedrock-agentcore	strands-agents.md	Strands Agents	https://strandsagents.com/latest/documentation/docs/	2026-11
+azure-ai-foundry	foundry-overview.md	Azure AI Foundry overview	https://learn.microsoft.com/en-us/azure/ai-foundry/what-is-azure-ai-foundry	2026-11
+azure-ai-foundry	foundry-agent-service.md	Foundry Agent Service	https://learn.microsoft.com/en-us/azure/ai-foundry/agents/overview	2026-11
+azure-ai-foundry	foundry-observability.md	Observability in Azure AI Foundry	https://learn.microsoft.com/en-us/azure/ai-foundry/concepts/observability	2026-11

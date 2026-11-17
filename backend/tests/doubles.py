@@ -1,0 +1,84 @@
+"""In-memory test doubles that implement the production course material ports."""
+
+from dataclasses import replace
+from typing import Any
+
+from study_planner_api.course_material import (
+    IngestionJob,
+    RetrievedChunk,
+    SourceRecord,
+    SourceVersionExistsError,
+    document_metadata,
+    mark_current,
+)
+
+
+class FakeDocumentStore:
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+        self.metadata: dict[str, dict[str, Any]] = {}
+        self.replaced: list[tuple[str, str]] = []
+
+    def put(self, record: SourceRecord, content: bytes, previous_key: str | None) -> None:
+        self.objects[record.document_key] = content
+        self.metadata[record.document_key] = document_metadata(record)
+        if previous_key and previous_key != record.document_key:
+            self.objects.pop(previous_key, None)
+            self.metadata.pop(previous_key, None)
+            self.replaced.append((record.document_key, previous_key))
+
+
+class FailingDocumentStore(FakeDocumentStore):
+    def put(self, record: SourceRecord, content: bytes, previous_key: str | None) -> None:
+        raise OSError("storage unavailable")
+
+
+class FakeSourceRegistry:
+    def __init__(self) -> None:
+        self.versions: dict[tuple[str, str, str], SourceRecord] = {}
+        self.jobs: dict[str, IngestionJob] = {}
+
+    def add_version(self, record: SourceRecord) -> None:
+        key = (record.subject_id, record.source_id, record.version)
+        if key in self.versions:
+            raise SourceVersionExistsError(record.source_id, record.version)
+        self.versions[key] = replace(record, current=False)
+
+    def list_sources(self, subject_id: str) -> list[SourceRecord]:
+        return mark_current([r for r in self.versions.values() if r.subject_id == subject_id])
+
+    def record_job(self, job: IngestionJob) -> None:
+        self.jobs[job.job_id] = job
+
+    def list_jobs(self) -> list[IngestionJob]:
+        return sorted(self.jobs.values(), key=lambda job: job.started_at, reverse=True)
+
+
+class FakeIngestion:
+    def __init__(self) -> None:
+        self.next_status: dict[str, IngestionJob] = {}
+        self.status_calls = 0
+
+    def start(self) -> IngestionJob:
+        return IngestionJob(
+            job_id=f"job-{len(self.next_status) + 1}",
+            status="STARTING",
+            started_at="2026-11-16T10:00:00Z",
+            updated_at="2026-11-16T10:00:00Z",
+            statistics={},
+            failure_reasons=(),
+        )
+
+    def get(self, job_id: str) -> IngestionJob:
+        self.status_calls += 1
+        return self.next_status[job_id]
+
+
+class FakeRetriever:
+    def __init__(self, results: list[RetrievedChunk] | None = None) -> None:
+        self.results = results or []
+        self.calls: list[tuple[str, str, int]] = []
+
+    def search(self, query: str, subject_id: str, limit: int) -> list[RetrievedChunk]:
+        self.calls.append((query, subject_id, limit))
+        return self.results[:limit]

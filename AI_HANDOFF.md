@@ -209,7 +209,19 @@ The API's own log lines print at `LOG_LEVEL` (default INFO). Changing the subjec
 plan. Final `./scripts/verify-slice-03a.sh` on 2026-11-16 exit 0 (95 backend, 22 frontend tests at
 100%, 5 Chromium tests, traces checked in Langfuse). AC-01 to AC-08 evidenced in
 `docs/slices/slice-03a-aws-baseline-observability/implementation-evidence.md`; learning debrief
-written. Next: the Slice 3b learning brief.
+written.
+
+### Slice 3b — course material and retrieval: validated by the owner on 2026-11-17
+
+Terraform added the documents bucket, S3 Vectors bucket and index, the Knowledge Base
+`study-planner-courses` (Titan Text Embeddings V2) with its S3 data source, its service role, and
+the `study-planner-admin` role; the app role gained only `bedrock:Retrieve`. The `/admin` page
+(admin token from `.env.admin`) uploads documents, runs ingestion and test searches; `--fake` and
+`--local` use local files and TF-IDF search. The launcher is now `./scripts/run-app.sh`.
+`./scripts/verify-slice-03b.sh` exit 0 on 2026-11-17 (179 backend, 49 frontend tests at 100%, 6 Chromium tests);
+least-privilege 13/13; 8 samples ingested in AWS. Evidence in
+`docs/slices/slice-03b-course-material/implementation-evidence.md`. Next: the Slice 3c learning brief
+and acceptance criteria review.
 
 ## 7. Planned vertical-slice roadmap
 
@@ -224,7 +236,8 @@ pricing against AWS documentation in the learning brief, because these services 
 | --- | --- |
 | 2 (done) | Bedrock model access, inference profiles, the Converse API (via Strands `BedrockModel`), structured output, token usage |
 | 3a | Terraform for AWS (state, IAM role for Bedrock, budgets, DynamoDB), end-to-end OpenTelemetry tracing of model calls to a local viewer and CloudWatch / X-Ray (ADR 0003) |
-| 3b | Embeddings, Bedrock Knowledge Bases or a pay-per-use vector store, retrieval with citations, the first agentic tool loop |
+| 3b | Embeddings (Titan V2), Bedrock Knowledge Bases on S3 Vectors, ingestion jobs, the Retrieve API, metadata filters |
+| 3c | The first agentic tool loop: tool use, loop limits, citations validated against retrieved chunks |
 | 4 | AgentCore Memory (short-term and long-term), decision-making with recorded progress |
 | 5 | AgentCore Gateway (tools as MCP), AgentCore Identity, human approval for external actions |
 | 6 | Bedrock Guardrails, model evaluation, alerts and dashboards on the Slice 3 traces, cost attribution |
@@ -261,19 +274,31 @@ cost and permission controls.
   Docker Compose and to CloudWatch / X-Ray with 7-day retention.
 - No new learner-facing feature: the value is visibility, cost control and least privilege.
 
-### Slice 3b — administrator-managed course material and the first agentic loop
+Owner decision (2026-11-16): the original Slice 3b is split into 3b (course material and retrieval)
+and 3c (the first agentic loop). Retrieval uses a Bedrock Knowledge Base on S3 Vectors with Titan
+Text Embeddings V2; course material is curated files supplied by the administrator; `--fake` and
+`--local` use a local in-process retriever; the admin UI is built in 3b, protected by an admin
+token until authentication (Slice 8).
 
-A course administrator registers a subject and approved official sources. The system ingests,
-versions, validates, and retrieves grounded material. A learner's plan cites its sources. Keep the
-provider adapter generic so AWS and Azure curricula use the same ingestion contract.
+### Slice 3b — administrator-managed course material and retrieval
 
-- Embeddings and a pay-per-use vector store (ADR 0002). OpenSearch Serverless is not allowed;
-  confirm in the learning brief whether Bedrock Knowledge Bases support S3 Vectors.
-- The first bounded agentic loop. The agent calls a read-only retrieval tool (for example
-  `search_course_material`), decides whether to search again, and cites what it used. Required
-  controls: a turn limit (Strands `Limits`), token and wall-clock budgets, a single allow-listed
-  tool, and the existing deterministic output validation with labelled baseline fallback.
-- Every tool call and retrieval is visible in the Slice 3a traces from the first run.
+An administrator uploads approved documents for a subject in an `/admin` page, starts an ingestion,
+watches its status, and runs a test search that returns ranked chunks with their sources.
+
+- Terraform: documents bucket, S3 Vectors bucket and index, Knowledge Base, data source, Knowledge
+  Base service role, and a separate `study-planner-admin` role.
+- Source registry and versions in DynamoDB; a retriever port with Knowledge Base and local adapters.
+- Every admin action and search is visible in the traces.
+
+### Slice 3c — the first agentic loop
+
+The agent calls a read-only `search_course_material` tool, decides whether to search again, and
+cites what it used; the plan shows the sources.
+
+- Required controls: a turn limit (Strands `Limits`), token and wall-clock budgets, a single
+  allow-listed tool with the subject fixed by the server, citations validated against chunks
+  retrieved in this run, and the labelled baseline fallback with new reasons.
+- Every tool call and retrieval is visible in the traces from the first run.
 
 ### Slice 4 — learner progress and plan revision
 

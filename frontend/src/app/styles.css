@@ -51,8 +51,8 @@ button:disabled { opacity: .65; cursor: wait; }
 .plan-heading > span { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 7px 11px; font-size: .82rem; font-weight: 750; }
 .goal { color: var(--muted); margin: -6px 0 24px; }
 ol { list-style: none; margin: 0; padding: 0; display: grid; }
-li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding: 15px 0; }
-li > span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: .78rem; font-weight: 800; }
+.plan li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding: 15px 0; }
+.plan li > span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: .78rem; font-weight: 800; }
 .minutes { margin-left: 10px; color: var(--accent); font-size: .8rem; font-style: normal; font-weight: 700; }
 .explanation { margin: 6px 0 0; color: var(--muted); font-size: .9rem; line-height: 1.45; }
 .generation { display: inline-block; margin: 0 0 6px; border-radius: 999px; padding: 5px 10px; background: var(--accent-soft); color: var(--accent); font-size: .78rem; font-weight: 700; }
@@ -69,3 +69,16 @@ li > span { display: grid; place-items: center; width: 30px; height: 30px; borde
   .field-row { grid-template-columns: 1fr; }
   .panel { padding: 22px; }
 }
+
+/* Slice 3b admin page */
+.notice { margin: 16px 0 0; color: var(--accent); font-weight: 650; }
+.panel form + form, .panel form h2 { margin-top: 28px; }
+.panel table { width: 100%; border-collapse: collapse; margin-bottom: 28px; }
+.panel th, .panel td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+.jobs, .results { list-style: none; padding: 0; display: grid; gap: 12px; margin: 16px 0 28px; }
+.jobs li, .results li { display: block; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.job-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.job-status { border-radius: 999px; padding: 4px 10px; background: var(--accent-soft); color: var(--accent); font-size: .78rem; font-weight: 750; }
+.job-status.failed { background: #fbe4e1; color: var(--error); }
+.job-time { color: var(--muted); font-size: .85rem; }
+.jobs p, .results p { margin: 4px 0 0; color: var(--muted); }

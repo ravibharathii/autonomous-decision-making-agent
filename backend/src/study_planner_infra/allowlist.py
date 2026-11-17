@@ -25,6 +25,10 @@ ALLOWED = frozenset(
         "aws_cloudwatch_log_resource_policy",
         "aws_xray_trace_segment_destination",
         "aws_xray_indexing_rule",
+        "aws_s3vectors_vector_bucket",
+        "aws_s3vectors_index",
+        "aws_bedrockagent_knowledge_base",
+        "aws_bedrockagent_data_source",
     }
 )
 
@@ -55,9 +59,23 @@ def _log_group(after: dict[str, Any]) -> str | None:
     return None
 
 
+def _knowledge_base(after: dict[str, Any]) -> str | None:
+    def first_type(block: str) -> str | None:
+        items = after.get(block) or [{}]
+        kind: str | None = items[0].get("type")
+        return kind
+
+    if first_type("knowledge_base_configuration") != "VECTOR" or (
+        first_type("storage_configuration") != "S3_VECTORS"
+    ):
+        return "knowledge bases must be VECTOR type stored in S3_VECTORS (ADR 0002)"
+    return None
+
+
 SETTING_CHECKS: dict[str, Callable[[dict[str, Any]], str | None]] = {
     "aws_dynamodb_table": _dynamodb,
     "aws_cloudwatch_log_group": _log_group,
+    "aws_bedrockagent_knowledge_base": _knowledge_base,
 }
 
 
@@ -70,9 +88,7 @@ def check_plan(plan: dict[str, Any]) -> list[str]:
             continue
         address, resource_type = item["address"], item["type"]
         if resource_type in BANNED:
-            violations.append(
-                f"{address}: {resource_type} is banned ({BANNED[resource_type]})"
-            )
+            violations.append(f"{address}: {resource_type} is banned ({BANNED[resource_type]})")
         elif resource_type not in ALLOWED:
             violations.append(f"{address}: {resource_type} is not on the pay-per-use allow-list")
         elif resource_type in SETTING_CHECKS:

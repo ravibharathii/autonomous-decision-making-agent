@@ -24,3 +24,6 @@ infra/baseline/backend.hcl
 infra/baseline/terraform.tfvars
 # Local observability secrets (generated Langfuse keys and passwords)
 .env.observability
+# Slice 3b: local admin token and local course material (documents and index)
+.env.admin
+.course-material/

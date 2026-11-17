@@ -120,3 +120,39 @@ def test_module_entry_point_exits_with_the_policy_result(
         runpy.run_module("study_planner_infra.allowlist", run_name="__main__")
 
     assert exited.value.code == 1
+
+
+S3_VECTORS_KNOWLEDGE_BASE = {
+    "knowledge_base_configuration": [{"type": "VECTOR"}],
+    "storage_configuration": [{"type": "S3_VECTORS"}],
+}
+
+
+def test_retrieval_resources_on_s3_vectors_pass() -> None:
+    assert (
+        check_plan(
+            plan(
+                change("aws_s3vectors_vector_bucket"),
+                change("aws_s3vectors_index"),
+                change("aws_bedrockagent_knowledge_base", S3_VECTORS_KNOWLEDGE_BASE),
+                change("aws_bedrockagent_data_source"),
+            )
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        {**S3_VECTORS_KNOWLEDGE_BASE, "storage_configuration": [{"type": "OPENSEARCH_SERVERLESS"}]},
+        {**S3_VECTORS_KNOWLEDGE_BASE, "storage_configuration": []},
+        {**S3_VECTORS_KNOWLEDGE_BASE, "knowledge_base_configuration": [{"type": "MANAGED"}]},
+        {},
+    ],
+)
+def test_knowledge_bases_must_be_vector_type_on_s3_vectors(after: dict[str, object]) -> None:
+    assert check_plan(plan(change("aws_bedrockagent_knowledge_base", after))) == [
+        "aws_bedrockagent_knowledge_base.this: knowledge bases must be VECTOR type stored in "
+        "S3_VECTORS (ADR 0002)"
+    ]

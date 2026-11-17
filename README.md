@@ -125,13 +125,26 @@ Opt-in real-model browser test (from `frontend/`), for example with Ollama:
 ```bash
 make infra-check                 # offline Terraform, checkov and policy gates
 make cloud-up                    # bootstrap state, plan, policy check, apply (needs terraform.tfvars)
-./scripts/run-slice-03a.sh --cloud   # Bedrock via the app role, AWS table, traces to Langfuse + CloudWatch
+./scripts/run-app.sh --cloud     # Bedrock via the app role, AWS table, traces to Langfuse + CloudWatch
 ./scripts/verify-slice-03a.sh    # every offline gate, traces checked in local Langfuse
 make cloud-down                  # remove everything except the state bucket
 ```
 
 Langfuse runs at http://localhost:3001 (login `owner@study-planner.local`, password in the
 git-ignored `.env.observability`).
+
+## Slice 3b: course material and retrieval
+
+```bash
+./scripts/run-app.sh --cloud            # or --local / no flag: local files and search, $0
+./scripts/seed-course-material.sh       # upload the 8 sample documents and start an ingestion
+grep ADMIN_TOKEN .env.admin             # token for http://127.0.0.1:3000/admin
+./scripts/verify-slice-03b.sh           # every offline gate, including the admin browser journey
+./scripts/verify-least-privilege.sh     # opt-in: what the app and admin roles may and may not do
+```
+
+The admin page uploads approved documents per subject, starts a Bedrock Knowledge Base ingestion
+(Titan Text Embeddings V2 into an S3 Vectors index) and runs a test search.
 
 ## Working agreement
 

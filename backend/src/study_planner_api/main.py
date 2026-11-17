@@ -14,9 +14,17 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.trace import TracerProvider
 from pydantic import BaseModel, Field
 
+from study_planner_api.admin_api import (
+    AdminConfigurationError,
+    admin_router,
+    admin_token_from,
+    checked_admin_token,
+)
+from study_planner_api.course_material import CourseMaterialService
+from study_planner_api.course_material_backend import course_material_factory
 from study_planner_api.curricula import CurriculumNotFoundError, get_curriculum, list_curricula
 from study_planner_api.domain import PlanRequest, StudyPlan
-from study_planner_api.dynamodb_repository import repository_factory
+from study_planner_api.dynamodb_repository import repository_factory, table_factory
 from study_planner_api.explainer import PlanExplainer, explain_plan
 from study_planner_api.logging_config import configure_logging
 from study_planner_api.planner import create_plan
@@ -28,6 +36,8 @@ logger = logging.getLogger("study_planner_api")
 tracer = trace.get_tracer("study_planner_api")
 
 _FROM_ENVIRONMENT: Any = object()
+
+__all__ = ["AdminConfigurationError", "create_app"]
 
 
 class CreatePlanRequest(BaseModel):
@@ -103,6 +113,8 @@ def create_app(
     explainer: PlanExplainer | None = None,
     timeout_seconds: float | None = None,
     tracer_provider: TracerProvider | None = _FROM_ENVIRONMENT,
+    course_material: CourseMaterialService | None = None,
+    admin_token: str | None = _FROM_ENVIRONMENT,
 ) -> FastAPI:
     """Create an application with injectable persistence, explainer and tracing.
 
@@ -112,6 +124,12 @@ def create_app(
     plan_explainer = explainer or build_explainer(os.environ)
     explain_timeout = timeout_seconds or planner_timeout_seconds(os.environ)
     make_repository = repository_factory(os.environ)
+    make_course_material = course_material_factory(os.environ, table_factory(os.environ))
+    token = (
+        admin_token_from(os.environ)
+        if admin_token is _FROM_ENVIRONMENT
+        else checked_admin_token(admin_token)
+    )
     provider = (
         build_tracer_provider(os.environ)
         if tracer_provider is _FROM_ENVIRONMENT
@@ -119,6 +137,7 @@ def create_app(
     )
     if provider is not None:
         install_telemetry(provider)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
@@ -131,14 +150,22 @@ def create_app(
         CORSMiddleware,
         allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "Authorization"],
     )
     application.state.repository = repository
+    application.state.course_material = course_material
 
     def plans() -> PlanRepository:
         if application.state.repository is None:
             application.state.repository = make_repository()
         return cast(PlanRepository, application.state.repository)
+
+    def material() -> CourseMaterialService:
+        if application.state.course_material is None:
+            application.state.course_material = make_course_material()
+        return cast(CourseMaterialService, application.state.course_material)
+
+    application.include_router(admin_router(material, token))
 
     @application.get("/subjects", response_model=list[SubjectResponse])
     def get_subjects() -> list[SubjectResponse]:
@@ -215,4 +242,3 @@ def _traced(body: PlanResponse, response: Response) -> PlanResponse:
 
 
 app = create_app()
-

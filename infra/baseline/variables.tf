@@ -38,3 +38,15 @@ variable "table_name" {
   type    = string
   default = "study-planner"
 }
+
+variable "embedding_model_id" {
+  description = "Embedding model used by the Knowledge Base (Slice 3b)."
+  type        = string
+  default     = "amazon.titan-embed-text-v2:0"
+}
+
+variable "embedding_dimensions" {
+  description = "Vector size; must match the S3 Vectors index and the embedding model setting."
+  type        = number
+  default     = 1024
+}

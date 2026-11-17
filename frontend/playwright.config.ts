@@ -1,4 +1,13 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { defineConfig, devices } from "@playwright/test";
+
+import { E2E_ADMIN_TOKEN } from "./e2e/admin-token";
+
+// The admin journey uses a throwaway token and a fresh local course material folder per run.
+const courseMaterialDir = mkdtempSync(join(tmpdir(), "study-planner-e2e-"));
 
 export default defineConfig({
   testDir: "./e2e",
@@ -23,7 +32,10 @@ export default defineConfig({
       gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
       env: {
         ...(process.env as Record<string, string>),
-        MODEL_PROVIDER: process.env.MODEL_PROVIDER ?? "fake"
+        MODEL_PROVIDER: process.env.MODEL_PROVIDER ?? "fake",
+        ADMIN_TOKEN: E2E_ADMIN_TOKEN,
+        COURSE_MATERIAL_BACKEND: "local",
+        COURSE_MATERIAL_DIR: courseMaterialDir
       }
     },
     {

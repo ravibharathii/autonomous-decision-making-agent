@@ -1,45 +1,85 @@
 #!/usr/bin/env bash
-# AC-03 (opt-in, real AWS, no model cost): under the study-planner-app role, prove that the approved
-# table is reachable and that an unapproved model and another table are denied by IAM.
+# Opt-in, real AWS. Proves the two roles can do their own job and nothing else.
+#   AC-03 (3a): the app role reaches its table; an unapproved model and other tables are denied.
+#   AC-02 (3b): the app role may only Retrieve from our Knowledge Base; the admin role may only
+#               manage documents and ingestion. Cost: one Retrieve query (fractions of a cent).
 set -euo pipefail
 
 project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-role_arn="$(terraform -chdir="$project_dir/infra/baseline" output -raw app_role_arn)"
-read -r key secret token < <(aws sts assume-role --role-arn "$role_arn" \
-  --role-session-name "study-planner-least-privilege" \
-  --query "Credentials.[AccessKeyId,SecretAccessKey,SessionToken]" --output text)
-export AWS_ACCESS_KEY_ID="$key" AWS_SECRET_ACCESS_KEY="$secret" AWS_SESSION_TOKEN="$token"
-unset AWS_PROFILE
+tf_output() { terraform -chdir="$project_dir/infra/baseline" output -raw "$1"; }
+app_role="$(tf_output app_role_arn)"
+admin_role="$(tf_output admin_role_arn)"
+knowledge_base="$(tf_output knowledge_base_id)"
+data_source="$(tf_output data_source_id)"
+bucket="$(tf_output documents_bucket)"
 region=us-east-2
+other_knowledge_base="ZZZZZZZZZZ"
 failures=0
+
+use_role() {
+  local credentials
+  credentials="$(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN \
+    aws sts assume-role --role-arn "$1" --role-session-name "study-planner-least-privilege" \
+    --query "Credentials.[AccessKeyId,SecretAccessKey,SessionToken]" --output text)"
+  read -r AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN <<<"$credentials"
+  export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+  unset AWS_PROFILE
+  echo "== $(aws sts get-caller-identity --query Arn --output text | sed -E 's/[0-9]{12}/<account>/')"
+}
+
+expect_allowed() {
+  local label="$1"; shift
+  if output="$("$@" 2>&1)"; then
+    echo "PASS  $label: allowed"
+  else
+    echo "FAIL  $label: ${output:0:200}"; failures=$((failures + 1))
+  fi
+}
 
 expect_denied() {
   local label="$1"; shift
   if output="$("$@" 2>&1)"; then
     echo "FAIL  $label: allowed"; failures=$((failures + 1))
   elif grep -q "AccessDenied" <<<"$output"; then
-    echo "PASS  $label: $(grep -o 'is not authorized to perform: [a-z:A-Z]*' <<<"$output" | head -1)"
+    echo "PASS  $label: $(grep -o 'is not authorized to perform: [a-z0-9:A-Z]*' <<<"$output" | head -1)"
   else
     echo "FAIL  $label: unexpected error: ${output:0:200}"; failures=$((failures + 1))
   fi
 }
 
-echo "Caller: $(aws sts get-caller-identity --query Arn --output text | sed -E 's/[0-9]{12}/<account>/')"
-
-if aws dynamodb describe-table --region "$region" --table-name study-planner \
-     --query "Table.TableStatus" --output text >/dev/null; then
-  echo "PASS  approved table study-planner: reachable"
-else
-  echo "FAIL  approved table study-planner: not reachable"; failures=$((failures + 1))
-fi
-
-expect_denied "unapproved model Claude Sonnet 4.6" \
+retrieve() {
+  aws bedrock-agent-runtime retrieve --region "$region" --knowledge-base-id "$1" \
+    --retrieval-query text=runtime --query "length(retrievalResults)"
+}
+converse() {
   aws bedrock-runtime converse --region "$region" --model-id us.anthropic.claude-sonnet-4-6 \
     --messages '[{"role":"user","content":[{"text":"hi"}]}]' --inference-config maxTokens=5
+}
+probe_file="$(mktemp)"
+trap 'rm -f "$probe_file"' EXIT
+echo "least-privilege probe" > "$probe_file"
 
-expect_denied "another DynamoDB table" \
+use_role "$app_role"
+expect_allowed "app: approved table study-planner" \
+  aws dynamodb describe-table --region "$region" --table-name study-planner
+expect_denied "app: unapproved model Claude Sonnet 4.6" converse
+expect_denied "app: another DynamoDB table" \
   aws dynamodb describe-table --region "$region" --table-name some-other-table
+expect_denied "app: listing all tables" aws dynamodb list-tables --region "$region"
+expect_allowed "app: Retrieve from our Knowledge Base" retrieve "$knowledge_base"
+expect_denied "app: Retrieve from another Knowledge Base" retrieve "$other_knowledge_base"
+expect_denied "app: upload a document" \
+  aws s3api put-object --bucket "$bucket" --key "probe/least-privilege.txt" --body "$probe_file"
+expect_denied "app: start an ingestion" aws bedrock-agent start-ingestion-job --region "$region" \
+  --knowledge-base-id "$knowledge_base" --data-source-id "$data_source"
 
-expect_denied "listing all tables" aws dynamodb list-tables --region "$region"
+use_role "$admin_role"
+expect_allowed "admin: list ingestion jobs" aws bedrock-agent list-ingestion-jobs \
+  --region "$region" --knowledge-base-id "$knowledge_base" --data-source-id "$data_source"
+expect_denied "admin: invoke a chat model" converse
+expect_denied "admin: Retrieve from our Knowledge Base" retrieve "$knowledge_base"
+expect_denied "admin: Retrieve from another Knowledge Base" retrieve "$other_knowledge_base"
+expect_denied "admin: read the plan table" \
+  aws dynamodb describe-table --region "$region" --table-name study-planner
 
 exit "$failures"

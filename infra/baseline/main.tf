@@ -67,6 +67,12 @@ resource "aws_iam_role_policy" "app" {
         Resource = aws_dynamodb_table.plans.arn
       },
       {
+        Sid      = "SearchCourseMaterialOnly"
+        Effect   = "Allow"
+        Action   = ["bedrock:Retrieve"]
+        Resource = aws_bedrockagent_knowledge_base.courses.arn
+      },
+      {
         Sid      = "ExportSpans"
         Effect   = "Allow"
         Action   = ["xray:PutSpans", "xray:PutTraceSegments"]
