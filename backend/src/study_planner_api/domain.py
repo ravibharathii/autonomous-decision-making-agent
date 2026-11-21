@@ -35,6 +35,17 @@ class PlanRequest:
 
 
 @dataclass(frozen=True)
+class Citation:
+    """A course material passage the agent cited, copied so a stored plan never changes."""
+
+    chunk_id: str
+    source_id: str
+    title: str
+    official_url: str
+    version: str
+
+
+@dataclass(frozen=True)
 class PlanActivity:
     """One ordered topic in a study plan."""
 
@@ -42,6 +53,7 @@ class PlanActivity:
     topic_id: str
     explanation: str | None = None
     suggested_minutes: int | None = None
+    citations: tuple[Citation, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -56,6 +68,8 @@ class GenerationMetadata:
     input_tokens: int | None = None
     output_tokens: int | None = None
     fallback_reason: str | None = None
+    searches: int | None = None
+    model_turns: int | None = None
 
 
 @dataclass(frozen=True)

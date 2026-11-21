@@ -9,7 +9,7 @@ import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
-from study_planner_api.domain import GenerationMetadata, PlanActivity, StudyPlan
+from study_planner_api.domain import Citation, GenerationMetadata, PlanActivity, StudyPlan
 from study_planner_api.repository import PlanAlreadyExistsError
 
 
@@ -100,6 +100,7 @@ class DynamoDBPlanRepository:
                     topic_id=item["topic_id"],
                     explanation=item.get("explanation"),
                     suggested_minutes=_optional_int(item.get("suggested_minutes")),
+                    citations=tuple(Citation(**cited) for cited in item.get("citations", [])),
                 )
                 for item in activity_items
             ),
@@ -158,6 +159,8 @@ def _activity_item(partition_key: str, activity: PlanActivity) -> dict[str, Any]
     if activity.explanation is not None:
         item["explanation"] = activity.explanation
         item["suggested_minutes"] = activity.suggested_minutes
+    if activity.citations:
+        item["citations"] = [dict(citation.__dict__) for citation in activity.citations]
     return item
 
 
@@ -174,6 +177,8 @@ def _generation(item: dict[str, Any] | None) -> GenerationMetadata | None:
         input_tokens=_optional_int(item.get("input_tokens")),
         output_tokens=_optional_int(item.get("output_tokens")),
         fallback_reason=item.get("fallback_reason"),
+        searches=_optional_int(item.get("searches")),
+        model_turns=_optional_int(item.get("model_turns")),
     )
 
 

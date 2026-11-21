@@ -1,6 +1,7 @@
 """Shared test doubles and fixtures."""
 
 import os
+import tempfile
 from collections.abc import Iterator
 
 # Tests are hermetic: a shell that exports tracing or provider settings must not change them.
@@ -13,6 +14,8 @@ for _name in (
     "ADMIN_TOKEN",
 ):
     os.environ.pop(_name, None)
+# Local course material defaults to a fresh empty folder, never the developer's own material.
+os.environ["COURSE_MATERIAL_DIR"] = tempfile.mkdtemp(prefix="study-planner-material-")
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,6 +27,7 @@ from study_planner_api.domain import StudyPlan
 from study_planner_api.main import create_app
 from study_planner_api.repository import PlanAlreadyExistsError
 from study_planner_api.telemetry import SanitizingSpanExporter, install_telemetry
+from tests.doubles import material_service
 
 # One global tracer provider per test session (OpenTelemetry allows setting it only once).
 # Spans pass through the same sanitizing exporter as production, into memory.
@@ -58,7 +62,8 @@ def repository() -> FakePlanRepository:
 @pytest.fixture
 def client(repository: FakePlanRepository) -> Iterator[TestClient]:
     """Return a test client with isolated persistence and in-memory tracing."""
-    with TestClient(create_app(repository, tracer_provider=TEST_PROVIDER)) as test_client:
+    app = create_app(repository, tracer_provider=TEST_PROVIDER, course_material=material_service())
+    with TestClient(app) as test_client:
         yield test_client
 
 

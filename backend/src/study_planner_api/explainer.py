@@ -12,14 +12,23 @@ from typing import Annotated, Protocol
 from opentelemetry import trace
 from pydantic import BaseModel, Field
 
+from study_planner_api.course_material import CourseMaterialError, RetrievedChunk
 from study_planner_api.domain import (
+    Citation,
     Curriculum,
     GenerationMetadata,
     PlanActivity,
     StudyPlan,
 )
 
-PROMPT_VERSION = "plan_explainer_v2"
+PROMPT_VERSION = "plan_explainer_v3"
+
+# Loop limits (Slice 3c). Fixed in code: they cap cost and behaviour, so changing them is a
+# reviewed, tested change recorded with the prompt version.
+MAX_MODEL_TURNS = 4  # model calls per plan, including the final structured answer
+MAX_SEARCHES = 3  # further searches are cancelled and the model is told to answer
+SEARCH_RESULT_LIMIT = 5  # passages per search, set by the server, never by the model
+MAX_CITATIONS_PER_TOPIC = 3
 
 logger = logging.getLogger("study_planner_api")
 tracer = trace.get_tracer("study_planner_api")
@@ -31,6 +40,10 @@ class ActivityExplanation(BaseModel):
     topic_id: str
     explanation: Annotated[str, Field(min_length=1, max_length=600)]
     weight: Annotated[int, Field(ge=1, le=10)]
+    citations: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=200)]],
+        Field(max_length=MAX_CITATIONS_PER_TOPIC),
+    ] = Field(default_factory=list)
 
 
 class PlanExplanation(BaseModel):
@@ -45,6 +58,55 @@ class ExplainerOutputError(ValueError):
 
 class ExplainerOutputLimitError(ValueError):
     """Raised by an explainer when the model stopped at its output-token limit."""
+
+
+class ExplainerTurnLimitError(RuntimeError):
+    """Raised by an explainer when the agent loop needed more than MAX_MODEL_TURNS."""
+
+
+class RetrievalError(RuntimeError):
+    """The course material search failed (for example the Knowledge Base was unreachable)."""
+
+
+class Searcher(Protocol):
+    """The course material search port (CourseMaterialService.search)."""
+
+    def search(self, subject_id: str, query: str, limit: int) -> list[RetrievedChunk]:
+        """Return the best-matching chunks of one subject's material, best first."""
+        ...
+
+
+class CourseSearch:
+    """One plan's view of the course material: the subject and result limit are fixed here,
+    so the model only ever chooses the query text. Records every chunk it returned so that
+    citations can be checked against what the agent actually saw.
+    """
+
+    def __init__(self, material: Searcher, subject_id: str) -> None:
+        self._material = material
+        self._subject_id = subject_id
+        self.searches = 0
+        self.failed = False
+        self.retrieved: dict[str, RetrievedChunk] = {}
+
+    def __call__(self, query: str) -> list[RetrievedChunk]:
+        self.searches += 1
+        with tracer.start_as_current_span("retrieval.search") as span:
+            span.set_attribute("retrieval.query", query)
+            span.set_attribute("retrieval.subject_id", self._subject_id)
+            span.set_attribute("retrieval.limit", SEARCH_RESULT_LIMIT)
+            try:
+                chunks = self._material.search(self._subject_id, query, SEARCH_RESULT_LIMIT)
+            except CourseMaterialError:
+                raise  # An unusable query: the model is told why and may try again.
+            except Exception as error:
+                self.failed = True
+                raise RetrievalError("The course material search failed") from error
+            span.set_attribute("retrieval.chunk_ids", [item.chunk_id for item in chunks])
+            span.set_attribute("retrieval.scores", [item.score for item in chunks])
+        for item in chunks:
+            self.retrieved[item.chunk_id] = item
+        return chunks
 
 
 @dataclass(frozen=True)
@@ -65,6 +127,7 @@ class ExplainerResult:
     explanation: PlanExplanation
     input_tokens: int | None
     output_tokens: int | None
+    model_turns: int | None = None
 
 
 class PlanExplainer(Protocol):
@@ -73,8 +136,10 @@ class PlanExplainer(Protocol):
     provider: str
     model_id: str
 
-    def explain(self, request: ExplanationRequest, cancel: threading.Event) -> ExplainerResult:
-        """Return structured explanations, stopping early when cancel is set."""
+    def explain(
+        self, request: ExplanationRequest, cancel: threading.Event, search: CourseSearch
+    ) -> ExplainerResult:
+        """Return structured explanations, searching only through search, stopping on cancel."""
         ...
 
 
@@ -96,18 +161,38 @@ def allocate_minutes(weights: tuple[int, ...], budget: int) -> list[int]:
     return minutes
 
 
-def _rejection(plan: StudyPlan, output: PlanExplanation) -> str | None:
+def _rejection(plan: StudyPlan, output: PlanExplanation, search: CourseSearch) -> str | None:
     expected = [activity.topic_id for activity in plan.activities]
     if [item.topic_id for item in output.activities] != expected:
         return "topics_mismatch"
+    # Citations are checked, not trusted: each must be a chunk the tool returned in this run.
+    if any(cited not in search.retrieved for item in output.activities for cited in item.citations):
+        return "citation_invalid"
     return None
 
 
+def _citations(chunk_ids: list[str], search: CourseSearch) -> tuple[Citation, ...]:
+    unique = dict.fromkeys(chunk_ids)
+    return tuple(
+        Citation(
+            chunk_id=chunk_id,
+            source_id=search.retrieved[chunk_id].source_id,
+            title=search.retrieved[chunk_id].title,
+            official_url=search.retrieved[chunk_id].official_url,
+            version=search.retrieved[chunk_id].version,
+        )
+        for chunk_id in unique
+    )
+
+
 def _traced_call(
-    explainer: PlanExplainer, request: ExplanationRequest, cancel: threading.Event
+    explainer: PlanExplainer,
+    request: ExplanationRequest,
+    cancel: threading.Event,
+    search: CourseSearch,
 ) -> ExplainerResult:
     with tracer.start_as_current_span("explainer.call"):
-        return explainer.explain(request, cancel)
+        return explainer.explain(request, cancel, search)
 
 
 def explain_plan(
@@ -115,6 +200,7 @@ def explain_plan(
     curriculum: Curriculum,
     explainer: PlanExplainer,
     timeout_seconds: float,
+    material: Searcher,
 ) -> StudyPlan:
     """Return an agent-explained plan, or the baseline plan labelled with a fallback reason."""
     attributes = {
@@ -123,12 +209,22 @@ def explain_plan(
         "prompt.version": PROMPT_VERSION,
     }
     with tracer.start_as_current_span("plan.explain", attributes=attributes):
-        explained = _explain(plan, curriculum, explainer, timeout_seconds)
+        explained = _explain(plan, curriculum, explainer, timeout_seconds, material)
         with tracer.start_as_current_span("plan.validate") as span:
-            assert explained.generation is not None
-            span.set_attribute("plan.source", explained.generation.source)
-            if explained.generation.fallback_reason:
-                span.set_attribute("plan.fallback_reason", explained.generation.fallback_reason)
+            generation = explained.generation
+            assert generation is not None
+            span.set_attribute("plan.source", generation.source)
+            if generation.fallback_reason:
+                span.set_attribute("plan.fallback_reason", generation.fallback_reason)
+            span.set_attribute("agent.searches", generation.searches or 0)
+            if generation.model_turns is not None:
+                span.set_attribute("agent.model_turns", generation.model_turns)
+            cited = dict.fromkeys(
+                citation.chunk_id
+                for activity in explained.activities
+                for citation in activity.citations
+            )
+            span.set_attribute("plan.cited_chunk_ids", list(cited))
         return explained
 
 
@@ -137,7 +233,9 @@ def _explain(
     curriculum: Curriculum,
     explainer: PlanExplainer,
     timeout_seconds: float,
+    material: Searcher,
 ) -> StudyPlan:
+    search = CourseSearch(material, plan.subject_id)
     request = ExplanationRequest(
         subject_name=curriculum.display_name,
         goal=plan.goal,
@@ -159,9 +257,9 @@ def _explain(
             # call's spans join this request's trace instead of starting a new one.
             context = contextvars.copy_context()
             result = executor.submit(
-                context.run, _traced_call, explainer, request, cancel
+                context.run, _traced_call, explainer, request, cancel, search
             ).result(timeout_seconds)
-            reason = _rejection(plan, result.explanation)
+            reason = _rejection(plan, result.explanation, search)
     except FutureTimeoutError:
         cancel.set()
         reason = "timeout"
@@ -169,11 +267,17 @@ def _explain(
         reason = "schema_invalid"
     except ExplainerOutputLimitError:
         reason = "output_limit"
+    except ExplainerTurnLimitError:
+        reason = "turn_limit"
     except Exception as error:
         reason = "model_error"
         error_type = type(error).__name__
     finally:
         executor.shutdown(wait=False)
+    if search.failed and reason != "timeout":
+        # A failed search means the explanations may rest on missing material.
+        reason = "retrieval_error"
+        error_type = None
     if reason is not None:
         logger.warning(
             "explainer_fallback correlation_id=%s provider=%s model_id=%s reason=%s error_type=%s",
@@ -194,6 +298,8 @@ def _explain(
             input_tokens=result.input_tokens if result else None,
             output_tokens=result.output_tokens if result else None,
             fallback_reason=reason,
+            searches=search.searches,
+            model_turns=result.model_turns if result else None,
         )
 
     if reason is not None or result is None:
@@ -205,6 +311,7 @@ def _explain(
             topic_id=activity.topic_id,
             explanation=item.explanation,
             suggested_minutes=allocated,
+            citations=_citations(item.citations, search),
         )
         for activity, item, allocated in zip(
             plan.activities, result.explanation.activities, minutes, strict=True

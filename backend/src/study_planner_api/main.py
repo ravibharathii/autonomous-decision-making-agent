@@ -56,6 +56,16 @@ class SubjectResponse(BaseModel):
     display_name: str
 
 
+class CitationResponse(BaseModel):
+    """A course material passage the agent cited for an activity."""
+
+    chunk_id: str
+    source_id: str
+    title: str
+    official_url: str
+    version: str
+
+
 class ActivityResponse(BaseModel):
     """Public representation of an ordered study activity."""
 
@@ -63,6 +73,7 @@ class ActivityResponse(BaseModel):
     topic_id: str
     explanation: str | None
     suggested_minutes: int | None
+    citations: list[CitationResponse]
 
 
 class GenerationResponse(BaseModel):
@@ -76,6 +87,8 @@ class GenerationResponse(BaseModel):
     input_tokens: int | None
     output_tokens: int | None
     fallback_reason: str | None
+    searches: int | None
+    model_turns: int | None
 
 
 class PlanResponse(BaseModel):
@@ -103,7 +116,16 @@ def _response(plan: StudyPlan) -> PlanResponse:
         goal=plan.goal,
         weekly_minutes=plan.weekly_minutes,
         target_weeks=plan.target_weeks,
-        activities=[ActivityResponse(**activity.__dict__) for activity in plan.activities],
+        activities=[
+            ActivityResponse(
+                sequence=activity.sequence,
+                topic_id=activity.topic_id,
+                explanation=activity.explanation,
+                suggested_minutes=activity.suggested_minutes,
+                citations=[CitationResponse(**c.__dict__) for c in activity.citations],
+            )
+            for activity in plan.activities
+        ],
         generation=GenerationResponse(**plan.generation.__dict__) if plan.generation else None,
     )
 
@@ -194,7 +216,9 @@ def create_app(
                 str(uuid4()),
                 correlation_id,
             )
-        plan = explain_plan(baseline, curriculum, plan_explainer, explain_timeout)
+        plan = explain_plan(
+            baseline, curriculum, plan_explainer, explain_timeout, material=material()
+        )
         try:
             plans().create(plan)
         except PlanAlreadyExistsError as error:
@@ -204,7 +228,8 @@ def create_app(
         assert generation is not None
         logger.info(
             "plan_created correlation_id=%s plan_id=%s source=%s provider=%s model_id=%s "
-            "prompt_version=%s latency_ms=%s input_tokens=%s output_tokens=%s fallback_reason=%s",
+            "prompt_version=%s latency_ms=%s input_tokens=%s output_tokens=%s fallback_reason=%s "
+            "searches=%s model_turns=%s",
             correlation_id,
             plan.plan_id,
             generation.source,
@@ -215,6 +240,8 @@ def create_app(
             generation.input_tokens,
             generation.output_tokens,
             generation.fallback_reason,
+            generation.searches,
+            generation.model_turns,
         )
         return _traced(_response(plan), response)
 

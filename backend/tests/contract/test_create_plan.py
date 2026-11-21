@@ -1,5 +1,6 @@
 """Contract tests for creating a study plan."""
 
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -9,6 +10,7 @@ from study_planner_api.domain import StudyPlan
 from study_planner_api.main import create_app
 from study_planner_api.providers import ProviderConfigurationError
 from study_planner_api.repository import PlanAlreadyExistsError
+from tests.doubles import FakeRetriever, chunk, material_service
 
 
 def test_create_plan_returns_persistable_version_one_contract(client: TestClient) -> None:
@@ -45,6 +47,7 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
                     "builds on the earlier steps toward your goal."
                 ),
                 "suggested_minutes": 480,
+                "citations": [],
             }
             for index, topic_id in enumerate(
                 [
@@ -61,11 +64,13 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
             "source": "agent",
             "provider": "fake",
             "model_id": "fake-explainer-v1",
-            "prompt_version": "plan_explainer_v2",
+            "prompt_version": "plan_explainer_v3",
             "latency_ms": body["generation"]["latency_ms"],
             "input_tokens": 0,
             "output_tokens": 0,
             "fallback_reason": None,
+            "searches": 1,
+            "model_turns": None,
         },
     }
 
@@ -172,7 +177,6 @@ def test_application_lazily_builds_default_repository(monkeypatch: object) -> No
     assert response.status_code == 201
 
 
-
 def test_create_plan_for_azure_ai_foundry_respects_branching_prerequisites(
     client: TestClient,
 ) -> None:
@@ -240,3 +244,31 @@ class ConflictingFreeRepository:
 
     def get(self, plan_id: str) -> StudyPlan | None:
         return None
+
+
+def test_a_plan_cites_course_material_and_restores_its_sources(repository: Any) -> None:
+    """AC-02/03: citations carry the source details and survive a reload of the plan."""
+    retriever = FakeRetriever([chunk("chunk-runtime", "Runtime")])
+    app = create_app(repository, tracer_provider=None, course_material=material_service(retriever))
+    with TestClient(app) as material_client:
+        created = material_client.post(
+            "/plans",
+            json={
+                "subject_id": "aws-bedrock-agentcore",
+                "goal": "Deploy a working AgentCore agent",
+                "weekly_minutes": 300,
+                "target_weeks": 8,
+            },
+        ).json()
+        restored = material_client.get(f"/plans/{created['plan_id']}").json()
+
+    expected = {
+        "chunk_id": "chunk-runtime",
+        "source_id": "source-runtime",
+        "title": "Runtime",
+        "official_url": "https://docs.example.com/runtime",
+        "version": "2026-11",
+    }
+    assert all(a["citations"] == [expected] for a in created["activities"])
+    assert restored == created
+    assert retriever.calls == [("Deploy a working AgentCore agent", "aws-bedrock-agentcore", 5)]

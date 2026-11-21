@@ -146,6 +146,18 @@ grep ADMIN_TOKEN .env.admin             # token for http://127.0.0.1:3000/admin
 The admin page uploads approved documents per subject, starts a Bedrock Knowledge Base ingestion
 (Titan Text Embeddings V2 into an S3 Vectors index) and runs a test search.
 
+## Slice 3c: the first agentic loop
+
+```bash
+./scripts/run-app.sh --cloud            # Haiku 4.5 + Knowledge Base (about $0.014 per plan)
+./scripts/seed-course-material.sh       # the agent can only cite ingested material
+./scripts/verify-slice-03c.sh           # every offline gate; the loop runs on a scripted model
+```
+
+The planning agent now has one tool, `search_course_material`, decides what and how often to
+search (at most 3 searches and 4 model turns), and cites the passages it used. Citations are
+checked against what the search returned in that run; the plan shows each activity's sources.
+
 ## Working agreement
 
 Each slice is a fully working vertical capability. We validate it before beginning the next slice.

@@ -4,6 +4,7 @@ from dataclasses import replace
 from typing import Any
 
 from study_planner_api.course_material import (
+    CourseMaterialService,
     IngestionJob,
     RetrievedChunk,
     SourceRecord,
@@ -82,3 +83,40 @@ class FakeRetriever:
     def search(self, query: str, subject_id: str, limit: int) -> list[RetrievedChunk]:
         self.calls.append((query, subject_id, limit))
         return self.results[:limit]
+
+
+class FailingRetriever:
+    """A retriever whose backing service is down (for example a Bedrock ClientError)."""
+
+    def search(self, query: str, subject_id: str, limit: int) -> list[RetrievedChunk]:
+        raise ConnectionError("knowledge base unreachable")
+
+
+def chunk(chunk_id: str, title: str = "Runtime", score: float = 0.8) -> RetrievedChunk:
+    """A retrieved passage with citation metadata."""
+    return RetrievedChunk(
+        chunk_id=chunk_id,
+        text=f"Text of {chunk_id}.",
+        score=score,
+        source_id=f"source-{title.lower()}",
+        title=title,
+        official_url=f"https://docs.example.com/{title.lower()}",
+        version="2026-11",
+    )
+
+
+def material_service(
+    retriever: Any = None, subjects: list[str] | None = None
+) -> CourseMaterialService:
+    """A course material service over in-memory fakes: hermetic, never touches disk or AWS."""
+    from study_planner_api.curricula import list_curricula
+
+    configured = subjects or [c.subject_id for c in list_curricula()] + ["test-subject"]
+    return CourseMaterialService(
+        subjects=configured,
+        store=FakeDocumentStore(),
+        registry=FakeSourceRegistry(),
+        ingestion=FakeIngestion(),
+        retriever=retriever or FakeRetriever(),
+        now=lambda: "2026-11-17T10:00:00.000Z",
+    )

@@ -16,6 +16,7 @@ from study_planner_api.explainer import explain_plan
 from study_planner_api.fake_explainer import FakePlanExplainer
 from study_planner_api.planner import create_plan
 from study_planner_api.repository import PlanAlreadyExistsError
+from tests.doubles import FakeRetriever, chunk, material_service
 
 ENDPOINT_URL = os.environ.get("DYNAMODB_ENDPOINT_URL", "http://localhost:8001")
 TABLE_NAME = "study-planner-slice-01-test"
@@ -112,8 +113,12 @@ def test_repository_round_trips_agent_explanations_and_generation_metadata(
 ) -> None:
     """Agent output and its generation metadata persist atomically with the plan."""
     curriculum = get_curriculum("aws-bedrock-agentcore")
-    plan = explain_plan(make_plan(), curriculum, FakePlanExplainer(), timeout_seconds=5)
+    material = material_service(FakeRetriever([chunk("c1", "Runtime"), chunk("c2", "Gateway")]))
+    plan = explain_plan(
+        make_plan(), curriculum, FakePlanExplainer(), timeout_seconds=5, material=material
+    )
     assert plan.generation is not None and plan.generation.source == "agent"
+    assert plan.activities[0].citations[0].chunk_id == "c1"
 
     repository.create(plan)
 
@@ -126,7 +131,9 @@ def test_repository_round_trips_a_labelled_baseline_with_null_usage(
     """A fallback plan keeps its reason and records absent token usage as absent."""
     curriculum = get_curriculum("aws-bedrock-agentcore")
     failing = replace(make_plan(), goal="Learn #fail-agent")
-    plan = explain_plan(failing, curriculum, FakePlanExplainer(), timeout_seconds=5)
+    plan = explain_plan(
+        failing, curriculum, FakePlanExplainer(), timeout_seconds=5, material=material_service()
+    )
     assert plan.generation is not None and plan.generation.fallback_reason == "model_error"
 
     repository.create(plan)

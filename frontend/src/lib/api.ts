@@ -10,11 +10,20 @@ export type Subject = {
   display_name: string;
 };
 
+export type Citation = {
+  chunk_id: string;
+  source_id: string;
+  title: string;
+  official_url: string;
+  version: string;
+};
+
 export type PlanActivity = {
   sequence: number;
   topic_id: string;
   explanation: string | null;
   suggested_minutes: number | null;
+  citations: Citation[];
 };
 
 export type Generation = {
@@ -26,6 +35,8 @@ export type Generation = {
   input_tokens: number | null;
   output_tokens: number | null;
   fallback_reason: string | null;
+  searches: number | null;
+  model_turns: number | null;
 };
 
 export type Plan = CreatePlanRequest & {

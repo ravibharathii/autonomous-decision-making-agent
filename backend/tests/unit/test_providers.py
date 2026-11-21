@@ -6,7 +6,8 @@ import pytest
 from strands.models.bedrock import BedrockModel
 from strands.models.ollama import OllamaModel
 
-from study_planner_api.explainer import ExplanationRequest
+from study_planner_api.course_material import RetrievedChunk
+from study_planner_api.explainer import CourseSearch, ExplanationRequest
 from study_planner_api.fake_explainer import FakePlanExplainer
 from study_planner_api.providers import (
     ProviderConfigurationError,
@@ -15,6 +16,7 @@ from study_planner_api.providers import (
     planner_timeout_seconds,
 )
 from study_planner_api.strands_explainer import StrandsPlanExplainer
+from tests.doubles import FakeRetriever, chunk, material_service
 
 
 def request(goal: str = "Pass the exam") -> ExplanationRequest:
@@ -84,7 +86,7 @@ def test_planner_timeout_defaults_and_validates() -> None:
 
 
 def test_fake_explainer_returns_a_valid_budgeted_explanation() -> None:
-    result = FakePlanExplainer().explain(request(), threading.Event())
+    result = FakePlanExplainer().explain(request(), threading.Event(), search())
 
     assert [item.topic_id for item in result.explanation.activities] == ["basics", "advanced"]
     assert [item.weight for item in result.explanation.activities] == [1, 1]
@@ -94,7 +96,7 @@ def test_fake_explainer_returns_a_valid_budgeted_explanation() -> None:
 
 def test_fake_explainer_can_simulate_a_model_failure_for_acceptance_tests() -> None:
     with pytest.raises(RuntimeError, match="simulated"):
-        FakePlanExplainer().explain(request("Pass #fail-agent"), threading.Event())
+        FakePlanExplainer().explain(request("Pass #fail-agent"), threading.Event(), search())
 
 
 def test_output_token_limit_defaults_and_is_applied_to_both_real_providers() -> None:
@@ -113,3 +115,22 @@ def test_output_token_limit_defaults_and_is_applied_to_both_real_providers() -> 
     for invalid in ("0", "-5", "many", "1.5"):
         with pytest.raises(ProviderConfigurationError, match="MODEL_MAX_TOKENS"):
             model_max_tokens({"MODEL_MAX_TOKENS": invalid})
+
+
+def search(*chunks: RetrievedChunk) -> CourseSearch:
+    return CourseSearch(material_service(FakeRetriever(list(chunks))), "test-subject")
+
+
+def test_fake_explainer_searches_with_the_goal_and_cites_the_top_result() -> None:
+    plan_search = search(chunk("top"), chunk("second"))
+
+    result = FakePlanExplainer().explain(request(), threading.Event(), plan_search)
+
+    assert plan_search.searches == 1
+    assert all(item.citations == ["top"] for item in result.explanation.activities)
+
+
+def test_fake_explainer_leaves_topics_uncited_without_material() -> None:
+    result = FakePlanExplainer().explain(request(), threading.Event(), search())
+
+    assert all(item.citations == [] for item in result.explanation.activities)

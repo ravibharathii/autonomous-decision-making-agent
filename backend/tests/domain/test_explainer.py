@@ -11,6 +11,7 @@ from study_planner_api.domain import Curriculum, PlanRequest, StudyPlan, Topic
 from study_planner_api.explainer import (
     PROMPT_VERSION,
     ActivityExplanation,
+    CourseSearch,
     ExplainerOutputError,
     ExplainerOutputLimitError,
     ExplainerResult,
@@ -20,6 +21,9 @@ from study_planner_api.explainer import (
     explain_plan,
 )
 from study_planner_api.planner import create_plan
+from tests.doubles import material_service
+
+NO_MATERIAL = material_service()
 
 CURRICULUM = Curriculum(
     subject_id="test-subject",
@@ -55,7 +59,9 @@ class StubExplainer:
     model_id: str = "stub-model"
     requests: list[ExplanationRequest] = field(default_factory=list)
 
-    def explain(self, request: ExplanationRequest, cancel: threading.Event) -> ExplainerResult:
+    def explain(
+        self, request: ExplanationRequest, cancel: threading.Event, search: CourseSearch
+    ) -> ExplainerResult:
         self.requests.append(request)
         if isinstance(self.outcome, Exception):
             raise self.outcome
@@ -67,7 +73,7 @@ def test_valid_agent_output_produces_an_explained_agent_plan() -> None:
         ExplainerResult(output(("basics", 1), ("advanced", 2)), input_tokens=11, output_tokens=7)
     )
 
-    plan = explain_plan(baseline(), CURRICULUM, explainer, timeout_seconds=1)
+    plan = explain_plan(baseline(), CURRICULUM, explainer, timeout_seconds=1, material=NO_MATERIAL)
 
     assert [(a.sequence, a.topic_id) for a in plan.activities] == [(1, "basics"), (2, "advanced")]
     assert [a.explanation for a in plan.activities] == ["Why basics", "Why advanced"]
@@ -77,7 +83,7 @@ def test_valid_agent_output_produces_an_explained_agent_plan() -> None:
     assert generation is not None
     assert generation.source == "agent"
     assert (generation.provider, generation.model_id) == ("stub", "stub-model")
-    assert generation.prompt_version == PROMPT_VERSION == "plan_explainer_v2"
+    assert generation.prompt_version == PROMPT_VERSION == "plan_explainer_v3"
     assert (generation.input_tokens, generation.output_tokens) == (11, 7)
     assert generation.fallback_reason is None
     assert generation.latency_ms >= 0
@@ -105,7 +111,7 @@ def test_invalid_agent_output_falls_back_to_the_labelled_baseline(
 ) -> None:
     explainer = StubExplainer(ExplainerResult(agent_output, input_tokens=5, output_tokens=3))
 
-    plan = explain_plan(baseline(), CURRICULUM, explainer, timeout_seconds=1)
+    plan = explain_plan(baseline(), CURRICULUM, explainer, timeout_seconds=1, material=NO_MATERIAL)
 
     assert plan.activities == baseline().activities
     assert plan.generation is not None
@@ -125,7 +131,9 @@ def test_invalid_agent_output_falls_back_to_the_labelled_baseline(
 def test_explainer_failures_fall_back_to_the_labelled_baseline(
     error: Exception, reason: str
 ) -> None:
-    plan = explain_plan(baseline(), CURRICULUM, StubExplainer(error), timeout_seconds=1)
+    plan = explain_plan(
+        baseline(), CURRICULUM, StubExplainer(error), timeout_seconds=1, material=NO_MATERIAL
+    )
 
     assert plan.activities == baseline().activities
     assert plan.generation is not None
@@ -141,12 +149,16 @@ def test_a_slow_explainer_times_out_is_cancelled_and_falls_back() -> None:
         provider = "slow"
         model_id = "slow-model"
 
-        def explain(self, request: ExplanationRequest, cancel: threading.Event) -> ExplainerResult:
+        def explain(
+            self, request: ExplanationRequest, cancel: threading.Event, search: CourseSearch
+        ) -> ExplainerResult:
             if cancel.wait(5):
                 cancelled.set()
             raise RuntimeError("cancelled")
 
-    plan = explain_plan(baseline(), CURRICULUM, SlowExplainer(), timeout_seconds=0.05)
+    plan = explain_plan(
+        baseline(), CURRICULUM, SlowExplainer(), timeout_seconds=0.05, material=NO_MATERIAL
+    )
 
     assert plan.generation is not None
     assert plan.generation.fallback_reason == "timeout"
@@ -172,7 +184,9 @@ def test_fallback_logs_the_error_type_but_never_the_error_message(caplog: object
     typed_caplog = caplog
     error = PermissionError("model not available for account 123456789012 goal=Pass")
     with typed_caplog.at_level(logging.WARNING, logger="study_planner_api"):
-        explain_plan(baseline(), CURRICULUM, StubExplainer(error), timeout_seconds=1)
+        explain_plan(
+            baseline(), CURRICULUM, StubExplainer(error), timeout_seconds=1, material=NO_MATERIAL
+        )
 
     messages = [record.message for record in typed_caplog.records]
     assert messages == [
@@ -187,7 +201,7 @@ def test_a_budget_smaller_than_the_topic_count_skips_the_model_and_falls_back() 
         ExplainerResult(output(("basics", 1), ("advanced", 1)), input_tokens=1, output_tokens=1)
     )
 
-    plan = explain_plan(tiny, CURRICULUM, explainer, timeout_seconds=1)
+    plan = explain_plan(tiny, CURRICULUM, explainer, timeout_seconds=1, material=NO_MATERIAL)
 
     assert explainer.requests == []
     assert plan.generation is not None

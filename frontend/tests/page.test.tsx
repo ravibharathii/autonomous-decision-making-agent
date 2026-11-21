@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,8 +21,8 @@ const plan: api.Plan = {
   weekly_minutes: 300,
   target_weeks: 8,
   activities: [
-    { sequence: 1, topic_id: "agent-fundamentals", explanation: null, suggested_minutes: null },
-    { sequence: 2, topic_id: "strands-fundamentals", explanation: null, suggested_minutes: null }
+    { sequence: 1, topic_id: "agent-fundamentals", explanation: null, suggested_minutes: null, citations: [] },
+    { sequence: 2, topic_id: "strands-fundamentals", explanation: null, suggested_minutes: null, citations: [] }
   ],
   generation: null
 };
@@ -35,7 +35,9 @@ const generation: api.Generation = {
   latency_ms: 3,
   input_tokens: 0,
   output_tokens: 0,
-  fallback_reason: null
+  fallback_reason: null,
+  searches: 1,
+  model_turns: null
 };
 
 const subjects: api.Subject[] = [
@@ -118,7 +120,7 @@ describe("study planner page", () => {
       ...plan,
       subject_id: "azure-ai-foundry",
       activities: [
-        { sequence: 1, topic_id: "foundry-projects", explanation: null, suggested_minutes: null }
+        { sequence: 1, topic_id: "foundry-projects", explanation: null, suggested_minutes: null, citations: [] }
       ]
     };
     vi.mocked(api.createPlan).mockResolvedValue(azurePlan);
@@ -225,7 +227,8 @@ describe("study planner page", () => {
           sequence: 1,
           topic_id: "agent-fundamentals",
           explanation: "Start here to learn how agents decide.",
-          suggested_minutes: 480
+          suggested_minutes: 480,
+          citations: []
         }
       ],
       generation
@@ -236,6 +239,56 @@ describe("study planner page", () => {
     expect(await screen.findByText("Start here to learn how agents decide.")).toBeVisible();
     expect(screen.getByText("480 min")).toBeVisible();
     expect(screen.getByText("Explained by fake · fake-explainer-v1")).toBeVisible();
+  });
+
+  it("shows each activity's cited sources as safe links to the official page", async () => {
+    localStorage.setItem("activePlanId", "plan-1");
+    vi.mocked(api.getPlan).mockResolvedValue({
+      ...plan,
+      activities: [
+        {
+          sequence: 1,
+          topic_id: "agent-fundamentals",
+          explanation: "Start with the runtime.",
+          suggested_minutes: 300,
+          citations: [
+            {
+              chunk_id: "c1",
+              source_id: "s1",
+              title: "AgentCore Runtime",
+              official_url: "https://docs.aws.amazon.com/runtime",
+              version: "2026-11"
+            },
+            {
+              chunk_id: "c2",
+              source_id: "s2",
+              title: "Unsafe link",
+              official_url: "javascript:alert(1)",
+              version: "1"
+            }
+          ]
+        },
+        {
+          sequence: 2,
+          topic_id: "strands-fundamentals",
+          explanation: "Then learn Strands.",
+          suggested_minutes: 180,
+          citations: []
+        }
+      ],
+      generation
+    });
+
+    render(<Page />);
+
+    const sources = await screen.findByRole("list", { name: "Sources for Agent Fundamentals" });
+    const link = within(sources).getByRole("link", { name: "AgentCore Runtime (2026-11)" });
+    expect(link).toHaveAttribute("href", "https://docs.aws.amazon.com/runtime");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(within(sources).queryByRole("link", { name: /Unsafe link/ })).toBeNull();
+    expect(within(sources).getByText("Unsafe link (1)")).toBeVisible();
+    expect(screen.getByText("No course material cited")).toBeVisible();
   });
 
   it("labels a baseline plan when the agent was unavailable", async () => {
@@ -257,7 +310,7 @@ describe("study planner page", () => {
     vi.mocked(api.getPlan).mockResolvedValue({
       ...plan,
       activities: [
-        { sequence: 1, topic_id: "agent-fundamentals", explanation: markup, suggested_minutes: 5 }
+        { sequence: 1, topic_id: "agent-fundamentals", explanation: markup, suggested_minutes: 5, citations: [] }
       ],
       generation
     });

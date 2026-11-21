@@ -4,6 +4,7 @@ import threading
 
 from study_planner_api.explainer import (
     ActivityExplanation,
+    CourseSearch,
     ExplainerResult,
     ExplanationRequest,
     PlanExplanation,
@@ -13,14 +14,19 @@ FAILURE_MARKER = "#fail-agent"
 
 
 class FakePlanExplainer:
-    """Weights every topic equally and explains each topic by its position in the sequence."""
+    """Searches once with the goal, cites the top result on every topic, weights topics equally
+    and explains each by its position in the sequence."""
 
     provider = "fake"
     model_id = "fake-explainer-v1"
 
-    def explain(self, request: ExplanationRequest, cancel: threading.Event) -> ExplainerResult:
+    def explain(
+        self, request: ExplanationRequest, cancel: threading.Event, search: CourseSearch
+    ) -> ExplainerResult:
         if FAILURE_MARKER in request.goal:
             raise RuntimeError("simulated model failure")
+        found = search(request.goal)
+        citations = [found[0].chunk_id] if found else []
         count = len(request.topic_ids)
         activities = [
             ActivityExplanation(
@@ -30,6 +36,7 @@ class FakePlanExplainer:
                     "builds on the earlier steps toward your goal."
                 ),
                 weight=1,
+                citations=citations,
             )
             for index, topic_id in enumerate(request.topic_ids, start=1)
         ]

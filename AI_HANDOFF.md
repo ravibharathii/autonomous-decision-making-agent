@@ -220,7 +220,16 @@ the `study-planner-admin` role; the app role gained only `bedrock:Retrieve`. The
 `--local` use local files and TF-IDF search. The launcher is now `./scripts/run-app.sh`.
 `./scripts/verify-slice-03b.sh` exit 0 on 2026-11-17 (179 backend, 49 frontend tests at 100%, 6 Chromium tests);
 least-privilege 13/13; 8 samples ingested in AWS. Evidence in
-`docs/slices/slice-03b-course-material/implementation-evidence.md`. Next: the Slice 3c learning brief
+`docs/slices/slice-03b-course-material/implementation-evidence.md`.
+
+### Slice 3c — the first agentic loop: validated by the owner on 2026-11-21
+
+Plan creation now runs a bounded Strands loop with one tool, `search_course_material`: the server
+fixes the subject and the 5-result limit, hooks cap 4 model turns and 3 searches (constants in
+`explainer.py`), and every citation must be a chunk returned in that run. Activities show their
+sources. `./scripts/verify-slice-03c.sh` exit 0 (206 backend, 50 frontend tests at 100%, 7
+Chromium tests). Haiku: 4 of 4 cited plans, about $0.0136 per plan. Evidence in
+`docs/slices/slice-03c-agentic-loop/implementation-evidence.md`. Next: the Slice 4 learning brief
 and acceptance criteria review.
 
 ## 7. Planned vertical-slice roadmap
@@ -290,12 +299,21 @@ watches its status, and runs a test search that returns ranked chunks with their
 - Source registry and versions in DynamoDB; a retriever port with Knowledge Base and local adapters.
 - Every admin action and search is visible in the traces.
 
-### Slice 3c — the first agentic loop
+### Slice 3c — the first agentic loop (validated by the owner on 2026-11-21)
+
+Built: `CourseSearch` (subject and 5-result limit fixed by the server), Strands hooks
+`LoopLimits` (4 model turns, 3 searches; constants in `explainer.py`), prompt
+`plan_explainer_v3`, citation validation (`citation_invalid`, `retrieval_error`, `turn_limit`),
+citations stored per activity and shown as sources. `./scripts/verify-slice-03c.sh` exit 0
+(206 backend, 50 frontend tests at 100%, 7 Chromium). Cloud: 4 Haiku plans all cited, about
+$0.0136 per plan (Slice 2: $0.0034). Evidence in
+`docs/slices/slice-03c-agentic-loop/implementation-evidence.md`. Next: the Slice 4 learning brief
+and acceptance criteria review.
 
 The agent calls a read-only `search_course_material` tool, decides whether to search again, and
 cites what it used; the plan shows the sources.
 
-- Required controls: a turn limit (Strands `Limits`), token and wall-clock budgets, a single
+- Required controls: a turn limit (a Strands `BeforeModelCallEvent` hook), token and wall-clock budgets, a single
   allow-listed tool with the subject fixed by the server, citations validated against chunks
   retrieved in this run, and the labelled baseline fallback with new reasons.
 - Every tool call and retrieval is visible in the traces from the first run.

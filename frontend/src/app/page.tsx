@@ -6,6 +6,7 @@ import {
   createPlan,
   getPlan,
   listSubjects,
+  type Citation,
   type Generation,
   type Plan,
   type Subject
@@ -21,6 +22,35 @@ function topicLabel(topicId: string): string {
 
 function subjectName(subjects: Subject[], subjectId: string): string {
   return subjects.find((subject) => subject.subject_id === subjectId)?.display_name ?? subjectId;
+}
+
+// Only web links are rendered as links; anything else (for example javascript:) is plain text.
+function isWebLink(url: string): boolean {
+  return /^https?:\/\//i.test(url);
+}
+
+function Sources({ topic, citations }: { topic: string; citations: Citation[] }) {
+  if (citations.length === 0) {
+    return <p className="uncited">No course material cited</p>;
+  }
+  return (
+    <ul className="sources" aria-label={`Sources for ${topic}`}>
+      {citations.map((citation) => {
+        const label = `${citation.title} (${citation.version})`;
+        return (
+          <li key={citation.chunk_id}>
+            {isWebLink(citation.official_url) ? (
+              <a href={citation.official_url} target="_blank" rel="noopener noreferrer">
+                {label}
+              </a>
+            ) : (
+              <span>{label}</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 function GenerationLabel({ generation }: { generation: Generation | null }) {
@@ -189,7 +219,13 @@ export default function Page() {
                         <em className="minutes">{activity.suggested_minutes} min</em>
                       ) : null}
                       {activity.explanation ? (
-                        <p className="explanation">{activity.explanation}</p>
+                        <>
+                          <p className="explanation">{activity.explanation}</p>
+                          <Sources
+                            topic={topicLabel(activity.topic_id)}
+                            citations={activity.citations}
+                          />
+                        </>
                       ) : null}
                     </div>
                   </li>
