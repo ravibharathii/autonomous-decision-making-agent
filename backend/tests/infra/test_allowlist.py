@@ -194,3 +194,31 @@ def test_agentcore_memory_settings_are_checked(
     resource_type: str, after: dict[str, object], message: str
 ) -> None:
     assert check_plan(plan(change(resource_type, after))) == [f"{resource_type}.this: {message}"]
+
+
+def test_gateway_and_lambda_tools_pass_with_iam_authorization() -> None:
+    assert (
+        check_plan(
+            plan(
+                change("aws_bedrockagentcore_gateway", {"authorizer_type": "AWS_IAM"}),
+                change("aws_bedrockagentcore_gateway_target"),
+                change("aws_lambda_function"),
+            )
+        )
+        == []
+    )
+
+
+def test_a_gateway_without_inbound_authorization_fails() -> None:
+    assert check_plan(
+        plan(change("aws_bedrockagentcore_gateway", {"authorizer_type": "NONE"}))
+    ) == [
+        "aws_bedrockagentcore_gateway.this: gateways must authorize callers (AWS_IAM or CUSTOM_JWT)"
+    ]
+
+
+def test_provisioned_lambda_concurrency_is_banned() -> None:
+    assert check_plan(plan(change("aws_lambda_provisioned_concurrency_config"))) == [
+        "aws_lambda_provisioned_concurrency_config.this: aws_lambda_provisioned_concurrency_config"
+        " is banned (hourly charge while idle)"
+    ]

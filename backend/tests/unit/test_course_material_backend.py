@@ -10,7 +10,6 @@ import pytest
 from study_planner_api import course_material_backend
 from study_planner_api.aws_course_material import (
     KnowledgeBaseIngestion,
-    KnowledgeBaseRetriever,
     S3DocumentStore,
 )
 from study_planner_api.course_material_backend import (
@@ -24,6 +23,7 @@ from study_planner_api.local_course_material import (
     LocalRetriever,
 )
 from study_planner_api.source_registry import DynamoDBSourceRegistry
+from study_planner_api.tool_gateway import GatewayRetriever, McpToolGateway
 
 AWS_ENV = {
     "COURSE_MATERIAL_BACKEND": "aws",
@@ -33,12 +33,14 @@ AWS_ENV = {
     "ADMIN_AWS_ACCESS_KEY_ID": "ASIAADMINADMINADMIN1",
     "ADMIN_AWS_SECRET_ACCESS_KEY": "admin-secret",
     "ADMIN_AWS_SESSION_TOKEN": "admin-token",
+    "TOOLS_BACKEND": "gateway",
 }
+TOOLS = McpToolGateway(lambda: None)  # type: ignore[arg-type,return-value]
 
 
 def test_local_backend_uses_files_and_local_search(tmp_path: Path) -> None:
     service = course_material_factory(
-        {"COURSE_MATERIAL_DIR": str(tmp_path)}, make_table=lambda: "table"
+        {"COURSE_MATERIAL_DIR": str(tmp_path)}, make_table=lambda: "table", make_tools=lambda: TOOLS
     )()
 
     assert isinstance(service._store, LocalDocumentStore)
@@ -52,7 +54,6 @@ def test_aws_backend_uses_admin_credentials_only_for_admin_actions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sessions: list[dict[str, Any]] = []
-    default_clients: list[str] = []
 
     class RecordingSession:
         def __init__(self, **kwargs: Any) -> None:
@@ -61,14 +62,11 @@ def test_aws_backend_uses_admin_credentials_only_for_admin_actions(
         def client(self, name: str) -> str:
             return f"admin-{name}"
 
-    def default_client(name: str, region_name: str) -> str:
-        default_clients.append(f"{name}@{region_name}")
-        return f"app-{name}"
-
     monkeypatch.setattr(course_material_backend.boto3, "Session", RecordingSession)
-    monkeypatch.setattr(course_material_backend.boto3, "client", default_client)
 
-    service = course_material_factory(AWS_ENV, make_table=lambda: "table")()
+    service = course_material_factory(
+        AWS_ENV, make_table=lambda: "table", make_tools=lambda: TOOLS
+    )()
 
     assert sessions == [
         {
@@ -78,13 +76,22 @@ def test_aws_backend_uses_admin_credentials_only_for_admin_actions(
             "region_name": "us-east-2",
         }
     ]
-    assert default_clients == ["bedrock-agent-runtime@us-east-2"]
     assert isinstance(service._store, S3DocumentStore)
     assert service._store._s3 == "admin-s3"
     assert isinstance(service._ingestion, KnowledgeBaseIngestion)
     assert service._ingestion._agent == "admin-bedrock-agent"
-    assert isinstance(service._retriever, KnowledgeBaseRetriever)
-    assert service._retriever._runtime == "app-bedrock-agent-runtime"
+    # Search goes through the AgentCore Gateway with the app's credentials (Slice 5a).
+    assert isinstance(service._retriever, GatewayRetriever)
+    assert service._retriever._tools is TOOLS
+
+
+def test_aws_course_material_requires_the_tool_gateway() -> None:
+    with pytest.raises(CourseMaterialConfigurationError, match="TOOLS_BACKEND=gateway"):
+        course_material_factory(
+            {**AWS_ENV, "TOOLS_BACKEND": "local"},
+            make_table=lambda: "table",
+            make_tools=lambda: TOOLS,
+        )
 
 
 def test_aws_backend_lists_every_missing_setting() -> None:
@@ -99,12 +106,15 @@ def test_aws_backend_lists_every_missing_setting() -> None:
                 if k not in {"DATA_SOURCE_ID", "ADMIN_AWS_SESSION_TOKEN"}
             },
             make_table=lambda: "table",
+            make_tools=lambda: TOOLS,
         )
 
 
 def test_unknown_backend_stops_startup() -> None:
     with pytest.raises(CourseMaterialConfigurationError, match="must be local or aws; got 's3'"):
-        course_material_factory({"COURSE_MATERIAL_BACKEND": "s3"}, make_table=lambda: "table")
+        course_material_factory(
+            {"COURSE_MATERIAL_BACKEND": "s3"}, make_table=lambda: "table", make_tools=lambda: TOOLS
+        )
 
 
 def test_timestamps_are_utc_with_milliseconds() -> None:

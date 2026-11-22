@@ -63,7 +63,10 @@ def result(structured_output: object) -> SimpleNamespace:
 
 def adapter(agent: FakeAgent) -> StrandsPlanExplainer:
     return StrandsPlanExplainer(
-        model=object(), provider="ollama", model_id="m", agent_factory=lambda search, limits: agent
+        model=object(),
+        provider="ollama",
+        model_id="m",
+        agent_factory=lambda search, limits, updates: agent,
     )
 
 
@@ -118,13 +121,13 @@ def test_default_agent_uses_the_versioned_prompt_and_exactly_one_tool() -> None:
     model = OllamaModel("http://localhost:11434", model_id="m")
     explainer = StrandsPlanExplainer(model=model, provider="ollama", model_id="m")
 
-    agent = explainer.build_agent(SEARCH, LoopLimits())
+    agent = explainer.build_agent(SEARCH, LoopLimits(), None)
 
     assert isinstance(agent, Agent)
     assert agent.system_prompt == load_prompt()
     assert agent.tool_names == ["search_course_material"]
     prompt = load_prompt()
-    assert prompt.startswith("# plan_explainer_v4")
+    assert prompt.startswith("# plan_explainer_v5")
     assert "Return exactly one activity per topic" in prompt
     assert "weight" in prompt and "suggested_minutes" not in prompt
     assert "revision_reason" in prompt

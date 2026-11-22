@@ -13,7 +13,7 @@ from study_planner_api.domain import (
     TopicMinutesChange,
     WhatChanged,
 )
-from study_planner_api.explainer import PlanExplainer, Searcher, explain_plan
+from study_planner_api.explainer import PlanExplainer, Searcher, ToolGateway, explain_plan
 
 MAX_VERSIONS = 20  # keeps a plan's partition small: about 7 items per version
 REASON_MAX_LENGTH = 280
@@ -75,6 +75,7 @@ def revise_plan(
     material: Searcher,
     correlation_id: str,
     now: str,
+    tools: ToolGateway | None = None,
 ) -> StudyPlan:
     """Return version current.version + 1. The caller stores it; current is never changed."""
     done = {progress.topic_id for progress in current.progress if progress.status == "done"}
@@ -99,7 +100,7 @@ def revise_plan(
         generation=None,
     )
     explained = explain_plan(
-        constrained, curriculum, explainer, timeout_seconds, material, changes.reason
+        constrained, curriculum, explainer, timeout_seconds, material, changes.reason, tools
     )
     version = current.version + 1
     revised = replace(

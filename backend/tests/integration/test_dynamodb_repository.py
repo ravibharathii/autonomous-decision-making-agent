@@ -10,7 +10,7 @@ from botocore.exceptions import ClientError
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from study_planner_api.curricula import get_curriculum
-from study_planner_api.domain import PlanRequest, StudyPlan
+from study_planner_api.domain import AwsUpdate, PlanRequest, StudyPlan
 from study_planner_api.dynamodb_repository import DynamoDBPlanRepository
 from study_planner_api.explainer import explain_plan
 from study_planner_api.fake_explainer import FakePlanExplainer
@@ -149,3 +149,17 @@ def test_the_transactional_write_is_traced_as_an_aws_sdk_span(
 
     names = [span.name for span in spans.get_finished_spans()]
     assert "DynamoDB.TransactWriteItems" in names
+
+
+def test_repository_round_trips_recent_aws_updates(repository: DynamoDBPlanRepository) -> None:
+    """Updates are copied onto the activity, so a stored plan never changes (Slice 5a)."""
+    update = AwsUpdate(
+        "upd-111111111111", "AgentCore news", "https://aws.amazon.com/a/", "2026-11-20"
+    )
+    plan = make_plan()
+    first = replace(plan.activities[0], explanation="Why", suggested_minutes=60, updates=(update,))
+    plan = replace(plan, activities=(first, *plan.activities[1:]))
+
+    repository.create(plan)
+
+    assert repository.get(plan.plan_id) == replace(plan, latest_version=1)

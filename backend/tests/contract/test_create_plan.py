@@ -35,6 +35,7 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
     UUID(body["plan_id"])
     UUID(body["correlation_id"])
     assert response.headers["X-Correlation-ID"] == body["correlation_id"]
+    assert len(body["activities"][0]["updates"]) == 1  # from the offline What's New feed
     assert body == {
         "plan_id": body["plan_id"],
         "correlation_id": body["correlation_id"],
@@ -54,6 +55,7 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
                 ),
                 "suggested_minutes": 480,
                 "citations": [],
+                "updates": body["activities"][0]["updates"] if index == 1 else [],
                 "progress_status": "not_started",
             }
             for index, topic_id in enumerate(
@@ -71,7 +73,7 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
             "source": "agent",
             "provider": "fake",
             "model_id": "fake-explainer-v1",
-            "prompt_version": "plan_explainer_v4",
+            "prompt_version": "plan_explainer_v5",
             "latency_ms": body["generation"]["latency_ms"],
             "input_tokens": 0,
             "output_tokens": 0,

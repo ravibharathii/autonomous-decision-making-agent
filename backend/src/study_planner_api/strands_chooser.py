@@ -61,9 +61,7 @@ def progress_tool(progress: ProgressReader) -> AgentTool:
 def _limits() -> LoopLimits:
     return LoopLimits(
         max_turns=MAX_CHOOSER_TURNS,
-        tool_name=PROGRESS_TOOL_NAME,
-        max_tool_calls=MAX_PROGRESS_READS,
-        limit_message=PROGRESS_LIMIT_MESSAGE,
+        tool_limits={PROGRESS_TOOL_NAME: (MAX_PROGRESS_READS, PROGRESS_LIMIT_MESSAGE)},
     )
 
 

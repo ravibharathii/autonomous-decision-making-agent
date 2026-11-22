@@ -27,7 +27,7 @@ from study_planner_api.course_material_backend import course_material_factory
 from study_planner_api.curricula import CurriculumNotFoundError, get_curriculum, list_curricula
 from study_planner_api.domain import PlanPage, PlanRequest, StudyPlan, TopicProgress
 from study_planner_api.dynamodb_repository import repository_factory, table_factory
-from study_planner_api.explainer import PlanExplainer, explain_plan
+from study_planner_api.explainer import PlanExplainer, ToolGateway, explain_plan
 from study_planner_api.learner_memory import (
     NOTE_MAX_LENGTH,
     LearnerMemory,
@@ -62,6 +62,7 @@ from study_planner_api.revision import (
     revise_plan,
 )
 from study_planner_api.telemetry import build_tracer_provider, install_telemetry
+from study_planner_api.tool_gateway import tool_gateway_factory
 
 logger = logging.getLogger("study_planner_api")
 tracer = trace.get_tracer("study_planner_api")
@@ -97,6 +98,15 @@ class CitationResponse(BaseModel):
     version: str
 
 
+class UpdateResponse(BaseModel):
+    """A recent AWS What's New announcement attached to a topic."""
+
+    update_id: str
+    title: str
+    url: str
+    published: str
+
+
 class ActivityResponse(BaseModel):
     """Public representation of an ordered study activity."""
 
@@ -105,6 +115,7 @@ class ActivityResponse(BaseModel):
     explanation: str | None
     suggested_minutes: int | None
     citations: list[CitationResponse]
+    updates: list[UpdateResponse]
     progress_status: str
 
 
@@ -320,6 +331,7 @@ def _response(plan: StudyPlan) -> PlanResponse:
                 explanation=activity.explanation,
                 suggested_minutes=activity.suggested_minutes,
                 citations=[CitationResponse(**c.__dict__) for c in activity.citations],
+                updates=[UpdateResponse(**u.__dict__) for u in activity.updates],
                 progress_status=statuses.get(activity.topic_id, "not_started"),
             )
             for activity in plan.activities
@@ -349,6 +361,7 @@ def create_app(
     admin_token: str | None = _FROM_ENVIRONMENT,
     chooser: ActivityChooser | None = None,
     learner_memory: LearnerMemory | None = None,
+    tools: ToolGateway | None = None,
 ) -> FastAPI:
     """Create an application with injectable persistence, explainer and tracing.
 
@@ -358,9 +371,20 @@ def create_app(
     plan_explainer = explainer or build_explainer(os.environ)
     activity_chooser = chooser or build_chooser(os.environ)
     make_memory = learner_memory_factory(os.environ)
+    subjects = [curriculum.subject_id for curriculum in list_curricula()]
+    make_tools = tool_gateway_factory(os.environ, subjects)
+    shared: list[ToolGateway] = [tools] if tools is not None else []
+
+    def shared_tools() -> ToolGateway:
+        """One tools client for course search and updates: one discovery per process."""
+        if not shared:
+            shared.append(make_tools())
+        return shared[0]
     explain_timeout = timeout_seconds or planner_timeout_seconds(os.environ)
     make_repository = repository_factory(os.environ)
-    make_course_material = course_material_factory(os.environ, table_factory(os.environ))
+    make_course_material = course_material_factory(
+        os.environ, table_factory(os.environ), shared_tools
+    )
     token = (
         admin_token_from(os.environ)
         if admin_token is _FROM_ENVIRONMENT
@@ -391,6 +415,7 @@ def create_app(
     application.state.repository = repository
     application.state.course_material = course_material
     application.state.learner_memory = learner_memory
+    application.state.tools = tools
 
     def plans() -> PlanRepository:
         if application.state.repository is None:
@@ -406,6 +431,11 @@ def create_app(
         if application.state.learner_memory is None:
             application.state.learner_memory = make_memory()
         return cast(LearnerMemory, application.state.learner_memory)
+
+    def read_tools() -> ToolGateway:
+        if application.state.tools is None:
+            application.state.tools = shared_tools()
+        return cast(ToolGateway, application.state.tools)
 
     def owned_plan(plan_id: UUID, learner_id: str) -> StudyPlan:
         plan = plans().get(str(plan_id))
@@ -446,7 +476,12 @@ def create_app(
                 correlation_id,
             )
         plan = explain_plan(
-            baseline, curriculum, plan_explainer, explain_timeout, material=material()
+            baseline,
+            curriculum,
+            plan_explainer,
+            explain_timeout,
+            material=material(),
+            tools=read_tools(),
         )
         plan = replace(plan, learner_id=learner_id, created_at=_now())
         try:
@@ -618,6 +653,7 @@ def create_app(
                     material(),
                     correlation_id,
                     _now(),
+                    read_tools(),
                 )
             except NothingLeftError as error:
                 raise conflict(

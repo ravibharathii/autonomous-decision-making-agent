@@ -202,6 +202,19 @@ versions read-only. Versions live next to each other in the plan's DynamoDB item
 conditional transaction moves the `latest_version` pointer, so two revisions of the same version
 can never both win.
 
+## Slice 5a: read-only tools through AgentCore Gateway
+
+```bash
+./scripts/run-app.sh                    # tool code in-process, offline What's New sample, $0
+./scripts/run-app.sh --cloud            # AgentCore Gateway (IAM), tool Lambda, live feed
+./scripts/verify-slice-05a.sh           # every offline gate
+```
+
+Course search and a new AWS What's New lookup run behind an **AgentCore Gateway** (MCP, IAM
+inbound authorization) that invokes one Lambda. The app signs MCP requests with its role, checks
+the Gateway's tools against an allow-list, and gives the model two narrow tools; plans can show
+**Recent AWS updates**, checked like citations. The app role no longer has `bedrock:Retrieve`.
+
 ## Working agreement
 
 Each slice is a fully working vertical capability. We validate it before beginning the next slice.

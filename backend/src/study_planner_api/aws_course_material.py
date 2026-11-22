@@ -1,6 +1,5 @@
 """AWS course material adapters: S3 documents, Knowledge Base ingestion jobs and Retrieve."""
 
-import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
@@ -9,7 +8,6 @@ from typing import Any
 from study_planner_api.course_material import (
     DOCUMENT_TYPES,
     IngestionJob,
-    RetrievedChunk,
     SourceRecord,
     document_metadata,
 )
@@ -54,47 +52,6 @@ class KnowledgeBaseIngestion:
     def get(self, job_id: str) -> IngestionJob:
         response = self._agent.get_ingestion_job(**self._ids, ingestionJobId=job_id)
         return _job(response["ingestionJob"])
-
-
-class KnowledgeBaseRetriever:
-    """Retrieve chunks of one subject from the Knowledge Base (app credentials)."""
-
-    def __init__(self, runtime: Any, knowledge_base_id: str) -> None:
-        self._runtime = runtime
-        self._knowledge_base_id = knowledge_base_id
-
-    def search(self, query: str, subject_id: str, limit: int) -> list[RetrievedChunk]:
-        response = self._runtime.retrieve(
-            knowledgeBaseId=self._knowledge_base_id,
-            retrievalQuery={"text": query},
-            retrievalConfiguration={
-                "vectorSearchConfiguration": {
-                    "numberOfResults": limit,
-                    "filter": {"equals": {"key": "subject_id", "value": subject_id}},
-                }
-            },
-        )
-        return [_chunk(result) for result in response["retrievalResults"]]
-
-
-def _chunk(result: dict[str, Any]) -> RetrievedChunk:
-    metadata = result.get("metadata", {})
-    text = result["content"]["text"]
-    chunk_id = (
-        metadata.get("x-amz-bedrock-kb-chunk-id")
-        or hashlib.sha256(
-            f"{result['location']['s3Location']['uri']}\n{text}".encode()
-        ).hexdigest()[:16]
-    )
-    return RetrievedChunk(
-        chunk_id=str(chunk_id),
-        text=text,
-        score=round(float(result["score"]), 4),
-        source_id=str(metadata.get("source_id", "")),
-        title=str(metadata.get("title", "Untitled source")),
-        official_url=str(metadata.get("official_url", "")),
-        version=str(metadata.get("version", "")),
-    )
 
 
 def _job(job: dict[str, Any]) -> IngestionJob:

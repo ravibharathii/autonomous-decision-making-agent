@@ -276,8 +276,21 @@ progress (per topic) and next-activity follow the latest version. Max 20 version
 `dynamodb:UpdateItem`; least-privilege 22/22; `./scripts/verify-slice-04c.sh` exit 0 (363 backend,
 100 frontend tests at 100%, 13 Chromium). Cloud: concurrent revisions → one 201, one 409; about
 $0.012 per revision. Evidence in
-`docs/slices/slice-04c-plan-revision/implementation-evidence.md`. Next: the Slice 5 learning brief
-and acceptance criteria review.
+`docs/slices/slice-04c-plan-revision/implementation-evidence.md`.
+
+### Slice 5a — read-only tools through AgentCore Gateway: validated by the owner on 2026-11-22
+
+Course search and a new AWS What's New lookup run behind the AgentCore Gateway
+`study-planner-tools` (MCP, IAM inbound auth) with one Lambda target (`study_planner_tools`
+package, zipped by Terraform). The app's `McpToolGateway` signs requests with SigV4 (app role),
+discovers tools once per process (lock + one shared client), checks them against
+`ALLOWED_TOOLS` and fails closed; the model gets two narrow tools (`search_course_material`,
+`recent_aws_updates` ≤1 call). Plans show Recent AWS updates validated like citations (prompt
+`plan_explainer_v5`, fallback `update_invalid`). The app role lost `bedrock:Retrieve`.
+`--fake`/`--local` run the same `run_tool` in-process with an offline feed. Least-privilege
+25/25; `./scripts/verify-slice-05a.sh` exit 0 (432 backend, 101 frontend tests at 100%, 14
+Chromium). Evidence in `docs/slices/slice-05a-gateway-read-tools/implementation-evidence.md`.
+Next: the Slice 5b learning brief and acceptance criteria review.
 
 ## 7. Planned vertical-slice roadmap
 
@@ -296,6 +309,7 @@ pricing against AWS documentation in the learning brief, because these services 
 | 3c | The first agentic tool loop: tool use, loop limits, citations validated against retrieved chunks |
 | 4 | AgentCore Memory (short-term and long-term), decision-making with recorded progress |
 | 5 | AgentCore Gateway (tools as MCP), AgentCore Identity, human approval for external actions |
+| 5c, 5d | Structured output for curriculum generation, validated by code; per-plan topic snapshots; curated versus generated content |
 | 6 | Bedrock Guardrails, model evaluation, alerts and dashboards on the Slice 3 traces, cost attribution |
 | 7 | AgentCore Runtime deployment, environment separation |
 | 8 | Hosted frontend, authenticated access to the deployed agent |
@@ -437,9 +451,63 @@ deterministic rules (prerequisites, time) before presenting it.
 
 ### Slice 5 — bounded MCP tool invocation
 
+Owner decision (2026-11-22): Slice 5 is split into two slices.
+- **5a:** AgentCore Gateway with read-only tools, IAM-authenticated, discovered and called over
+  MCP with an allow-list. Both tools: a new AWS What's New lookup, and the existing course search
+  moved behind the Gateway.
+- **5b:** one external write, a GitHub "study log" issue in a sandbox repo owned by the owner.
+  It uses an AgentCore Identity API-key credential provider, with human approval, idempotency and
+  an audit trail.
+
+Slice 5a documents: `docs/slices/slice-05a-gateway-read-tools/`.
+
+Owner decision (2026-11-22): Slice 5a acceptance criteria approved with the defaults:
+- at most 1 updates lookup per plan, returning up to 5 results from the last 90 days;
+- at most 2 updates per topic, and an invented update ID gives the `update_invalid` fallback;
+- one Lambda serves both tools;
+- IAM inbound authorization;
+- the app role loses `bedrock:Retrieve`;
+- `--fake` and `--local` use an offline feed.
+
+Slice 5a status (2026-11-22): validated by the owner.
+- **What was built:** the Gateway `study-planner-tools` with a Lambda target (2 tools); the app's
+  MCP client with SigV4, an allow-list and fail-closed checks; Recent AWS updates on plans.
+- **Verification:**
+  - least privilege 25/25;
+  - `./scripts/verify-slice-05a.sh` exit 0 (432 backend and 101 frontend tests at 100%, 14 Chromium);
+  - cloud run: 4 Haiku plans, real updates attached in 2 of them, about $0.013 per plan.
+- **Evidence:** `docs/slices/slice-05a-gateway-read-tools/implementation-evidence.md`.
+
 The agent discovers and invokes approved tools through a narrow contract. Start with a read-only
 tool. Add an external write, such as a calendar event, only with explicit human approval,
 idempotency, least privilege, and an audit trail.
+
+### Slices 5c and 5d — dynamic subjects and goal-shaped plans (after 5b)
+
+Owner decision (2026-11-22): make the subject and the goal shape the plan, after Slice 5b.
+- **Why:** the owner saw that a goal such as "Learning AgentCore Gateway" still produced the
+  same five topics.
+- **Numbering:** the new slices are 5c and 5d, so the existing Slice 6–8 numbers, and references
+  such as "sign-in in Slice 8", stay valid.
+
+**5c "Goal-shaped plans":**
+- Each plan stores its own topics: id, title, prerequisites and a focus topic.
+- Next-activity rules, revisions and the UI read the plan's topics, not `get_curriculum`.
+- The agent picks the curated topic that best matches the goal. Code then builds the path: that
+  topic plus its prerequisites, in order.
+- Course material and citations work unchanged.
+
+**5d "Any subject":**
+- Admin-curated subjects are stored as data (the admin page), not in `curricula.py`.
+- A learner may also type a free-text subject. The agent proposes 3 to 8 topics with
+  prerequisites, and code validates them: limits, unique ids, existing prerequisites, no
+  cycles. An invalid proposal gets one retry, then an error.
+- A generated curriculum is stored with the plan and labelled "AI-generated, no approved course
+  material". It has no citations unless material exists for that subject.
+- The free-text subject is untrusted input. Guardrails come in Slice 6.
+
+Both need learning briefs, acceptance criteria, and data-flow and API-flow diagrams approved
+before building.
 
 ### Slice 6 — agent quality, safety, operations, and FinOps
 

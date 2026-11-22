@@ -97,10 +97,11 @@ resource "aws_iam_role_policy" "app" {
         Resource = "${aws_dynamodb_table.plans.arn}/index/*"
       },
       {
-        Sid      = "SearchCourseMaterialOnly"
+        # Slice 5a: course search and What's New only through the tool Gateway (no Retrieve).
+        Sid      = "InvokeToolGatewayOnly"
         Effect   = "Allow"
-        Action   = ["bedrock:Retrieve"]
-        Resource = aws_bedrockagent_knowledge_base.courses.arn
+        Action   = ["bedrock-agentcore:InvokeGateway"]
+        Resource = aws_bedrockagentcore_gateway.tools.gateway_arn
       },
       {
         Sid    = "LearnerMemoryDataOnly"

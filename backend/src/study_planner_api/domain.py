@@ -46,6 +46,16 @@ class Citation:
 
 
 @dataclass(frozen=True)
+class AwsUpdate:
+    """A recent AWS What's New announcement the agent attached to a topic (Slice 5a)."""
+
+    update_id: str
+    title: str
+    url: str
+    published: str
+
+
+@dataclass(frozen=True)
 class PlanActivity:
     """One ordered topic in a study plan."""
 
@@ -54,6 +64,7 @@ class PlanActivity:
     explanation: str | None = None
     suggested_minutes: int | None = None
     citations: tuple[Citation, ...] = ()
+    updates: tuple[AwsUpdate, ...] = ()
 
 
 @dataclass(frozen=True)

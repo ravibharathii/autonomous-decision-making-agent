@@ -29,3 +29,7 @@ output "data_source_id" {
 output "learner_memory_id" {
   value = aws_bedrockagentcore_memory.learners.id
 }
+
+output "gateway_url" {
+  value = aws_bedrockagentcore_gateway.tools.gateway_url
+}

@@ -6,6 +6,9 @@
 #   AC-08 (4b): the app role may write events to and search our AgentCore Memory, never manage it;
 #               the admin role may not touch it. Cost: one 12 KB event and one retrieval (< $0.001).
 #   AC-08 (4c): the app role may update items in its own table (the version pointer), no other.
+#   AC-06 (5a): the app role reaches course search only through the tool Gateway: Retrieve is now
+#               denied, InvokeGateway allowed, the tool Lambda cannot be invoked directly; the
+#               admin role cannot use the Gateway. Cost: two MCP initialize calls (< $0.0001).
 set -euo pipefail
 
 project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,6 +19,7 @@ knowledge_base="$(tf_output knowledge_base_id)"
 data_source="$(tf_output data_source_id)"
 bucket="$(tf_output documents_bucket)"
 memory="$(tf_output learner_memory_id)"
+gateway_url="$(tf_output gateway_url)"
 region=us-east-2
 other_knowledge_base="ZZZZZZZZZZ"
 failures=0
@@ -94,6 +98,13 @@ retrieve_memories() {
 delete_memory() {
   aws bedrock-agentcore-control delete-memory --region "$region" --memory-id "probe_none-abcdefghij"
 }
+gateway_probe() {
+  (cd "$project_dir/backend" && uv run --quiet python scripts/gateway_probe.py "$gateway_url")
+}
+invoke_tool_lambda() {
+  aws lambda invoke --region "$region" --function-name study-planner-tools \
+    --payload '{}' --cli-binary-format raw-in-base64-out /dev/null
+}
 probe_file="$(mktemp)"
 trap 'rm -f "$probe_file"' EXIT
 echo "least-privilege probe" > "$probe_file"
@@ -108,7 +119,9 @@ expect_denied "app: listing all tables" aws dynamodb list-tables --region "$regi
 expect_allowed "app: Query the plans-by-learner index" query_learner_plans
 expect_denied "app: Scan the plan table" \
   aws dynamodb scan --region "$region" --table-name study-planner --max-items 1
-expect_allowed "app: Retrieve from our Knowledge Base" retrieve "$knowledge_base"
+expect_denied "app: Retrieve from our Knowledge Base (only via the Gateway)" retrieve "$knowledge_base"
+expect_allowed "app: call the tool Gateway (signed MCP initialize)" gateway_probe
+expect_denied "app: invoke the tool Lambda directly" invoke_tool_lambda
 expect_denied "app: Retrieve from another Knowledge Base" retrieve "$other_knowledge_base"
 expect_denied "app: upload a document" \
   aws s3api put-object --bucket "$bucket" --key "probe/least-privilege.txt" --body "$probe_file"
@@ -131,5 +144,6 @@ expect_denied "admin: read the plan table" \
   aws dynamodb describe-table --region "$region" --table-name study-planner
 expect_denied "admin: Query the plans-by-learner index" query_learner_plans
 expect_denied "admin: write an event to the learner memory" create_event
+expect_denied "admin: call the tool Gateway" gateway_probe
 
 exit "$failures"

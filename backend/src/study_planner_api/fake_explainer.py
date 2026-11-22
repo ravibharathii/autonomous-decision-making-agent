@@ -8,25 +8,33 @@ from study_planner_api.explainer import (
     ExplainerResult,
     ExplanationRequest,
     PlanExplanation,
+    UpdatesLookup,
 )
 
 FAILURE_MARKER = "#fail-agent"
 
 
 class FakePlanExplainer:
-    """Searches once with the goal, cites the top result on every topic, weights topics equally
-    and explains each by its position in the sequence."""
+    """Searches once with the goal, cites the top result on every topic, attaches the top recent
+    AWS update (if any) to the first topic, weights topics equally and explains each by its
+    position in the sequence."""
 
     provider = "fake"
     model_id = "fake-explainer-v1"
 
     def explain(
-        self, request: ExplanationRequest, cancel: threading.Event, search: CourseSearch
+        self,
+        request: ExplanationRequest,
+        cancel: threading.Event,
+        search: CourseSearch,
+        updates: UpdatesLookup | None = None,
     ) -> ExplainerResult:
         if FAILURE_MARKER in request.goal:
             raise RuntimeError("simulated model failure")
         found = search(request.goal)
         citations = [found[0].chunk_id] if found else []
+        recent = updates(request.goal) if updates is not None else []
+        first_update = [recent[0]["update_id"]] if recent else []
         count = len(request.topic_ids)
         activities = [
             ActivityExplanation(
@@ -37,6 +45,7 @@ class FakePlanExplainer:
                 ),
                 weight=1,
                 citations=citations,
+                updates=first_update if index == 1 else [],
             )
             for index, topic_id in enumerate(request.topic_ids, start=1)
         ]

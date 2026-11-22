@@ -12,6 +12,7 @@ import {
   recordProgress,
   sendFeedback,
   suggestNextActivity,
+  type AwsUpdate,
   type Citation,
   type Generation,
   type NextActivity,
@@ -62,6 +63,41 @@ function Sources({ topic, citations }: { topic: string; citations: Citation[] })
         );
       })}
     </ul>
+  );
+}
+
+// Announcement links only to AWS's own site over https; anything else is shown as plain text.
+function isAwsLink(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && parsed.hostname === "aws.amazon.com";
+  } catch {
+    return false;
+  }
+}
+
+function RecentUpdates({ topic, updates }: { topic: string; updates: AwsUpdate[] }) {
+  if (updates.length === 0) {
+    return null;
+  }
+  return (
+    <div className="updates">
+      <p className="label">Recent AWS updates</p>
+      <ul aria-label={`Recent AWS updates for ${topic}`}>
+        {updates.map((update) => (
+          <li key={update.update_id}>
+            {isAwsLink(update.url) ? (
+              <a href={update.url} target="_blank" rel="noopener noreferrer">
+                {update.title}
+              </a>
+            ) : (
+              <span>{update.title}</span>
+            )}{" "}
+            <small>{update.published}</small>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -566,6 +602,10 @@ export default function Page() {
                           <Sources
                             topic={topicLabel(activity.topic_id)}
                             citations={activity.citations}
+                          />
+                          <RecentUpdates
+                            topic={topicLabel(activity.topic_id)}
+                            updates={activity.updates}
                           />
                         </>
                       ) : null}

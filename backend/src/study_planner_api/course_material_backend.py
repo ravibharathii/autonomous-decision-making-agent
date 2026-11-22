@@ -2,21 +2,18 @@
 
 COURSE_MATERIAL_BACKEND=local (default): files under COURSE_MATERIAL_DIR and local search, $0.
 COURSE_MATERIAL_BACKEND=aws: S3 documents and Knowledge Base ingestion with the *admin* role's
-credentials (ADMIN_AWS_*), Retrieve with the app's own credentials. Never mixed.
+credentials (ADMIN_AWS_*); search through the AgentCore Gateway's tool (Slice 5a), signed with
+the app's own credentials. The app role itself has no Knowledge Base permission.
 """
 
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import boto3
 
-from study_planner_api.aws_course_material import (
-    KnowledgeBaseIngestion,
-    KnowledgeBaseRetriever,
-    S3DocumentStore,
-)
+from study_planner_api.aws_course_material import KnowledgeBaseIngestion, S3DocumentStore
 from study_planner_api.course_material import CourseMaterialService
 from study_planner_api.curricula import list_curricula
 from study_planner_api.local_course_material import (
@@ -25,6 +22,7 @@ from study_planner_api.local_course_material import (
     LocalRetriever,
 )
 from study_planner_api.source_registry import DynamoDBSourceRegistry
+from study_planner_api.tool_gateway import GatewayRetriever, McpToolGateway
 
 AWS_SETTINGS = (
     "KNOWLEDGE_BASE_ID",
@@ -46,7 +44,7 @@ def utc_now() -> str:
 
 
 def course_material_factory(
-    env: Mapping[str, str], make_table: Callable[[], Any]
+    env: Mapping[str, str], make_table: Callable[[], Any], make_tools: Callable[[], Any]
 ) -> Callable[[], CourseMaterialService]:
     """Validate settings now; return a function that connects on first use."""
     backend = env.get("COURSE_MATERIAL_BACKEND", "local").strip()
@@ -73,6 +71,11 @@ def course_material_factory(
             raise CourseMaterialConfigurationError(
                 "COURSE_MATERIAL_BACKEND=aws needs " + ", ".join(missing)
             )
+        if env.get("TOOLS_BACKEND", "local").strip() != "gateway":
+            raise CourseMaterialConfigurationError(
+                "COURSE_MATERIAL_BACKEND=aws needs TOOLS_BACKEND=gateway: course search runs "
+                "behind the AgentCore Gateway (Slice 5a)"
+            )
         region = env.get("KNOWLEDGE_BASE_REGION", "us-east-2")
 
         def aws() -> CourseMaterialService:
@@ -89,10 +92,7 @@ def course_material_factory(
                 ingestion=KnowledgeBaseIngestion(
                     admin.client("bedrock-agent"), env["KNOWLEDGE_BASE_ID"], env["DATA_SOURCE_ID"]
                 ),
-                retriever=KnowledgeBaseRetriever(
-                    boto3.client("bedrock-agent-runtime", region_name=region),
-                    env["KNOWLEDGE_BASE_ID"],
-                ),
+                retriever=GatewayRetriever(cast(McpToolGateway, make_tools())),
                 now=utc_now,
             )
 

@@ -47,7 +47,7 @@ def test_a_plan_request_produces_one_connected_trace(
     assert dict(explain.attributes or {}) == {
         "gen_ai.provider.name": "fake",
         "gen_ai.request.model": "fake-explainer-v1",
-        "prompt.version": "plan_explainer_v4",
+        "prompt.version": "plan_explainer_v5",
     }
     assert dict(validate.attributes or {})["plan.source"] == "agent"
     assert "plan.fallback_reason" not in dict(validate.attributes or {})

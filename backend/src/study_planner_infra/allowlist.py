@@ -31,6 +31,9 @@ ALLOWED = frozenset(
         "aws_bedrockagent_data_source",
         "aws_bedrockagentcore_memory",
         "aws_bedrockagentcore_memory_strategy",
+        "aws_bedrockagentcore_gateway",
+        "aws_bedrockagentcore_gateway_target",
+        "aws_lambda_function",
     }
 )
 
@@ -46,6 +49,7 @@ BANNED = {
     "aws_kms_key": "monthly charge per key",
     "aws_cloudwatch_dashboard": "monthly charge per dashboard",
     "aws_cloudwatch_metric_alarm": "monthly charge per alarm beyond the free tier",
+    "aws_lambda_provisioned_concurrency_config": "hourly charge while idle",
 }
 
 
@@ -88,12 +92,19 @@ def _memory_strategy(after: dict[str, Any]) -> str | None:
     return None
 
 
+def _gateway(after: dict[str, Any]) -> str | None:
+    if after.get("authorizer_type") not in ("AWS_IAM", "CUSTOM_JWT"):
+        return "gateways must authorize callers (AWS_IAM or CUSTOM_JWT)"
+    return None
+
+
 SETTING_CHECKS: dict[str, Callable[[dict[str, Any]], str | None]] = {
     "aws_dynamodb_table": _dynamodb,
     "aws_cloudwatch_log_group": _log_group,
     "aws_bedrockagent_knowledge_base": _knowledge_base,
     "aws_bedrockagentcore_memory": _memory,
     "aws_bedrockagentcore_memory_strategy": _memory_strategy,
+    "aws_bedrockagentcore_gateway": _gateway,
 }
 
 

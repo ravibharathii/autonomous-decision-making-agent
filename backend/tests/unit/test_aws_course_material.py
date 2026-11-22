@@ -11,10 +11,9 @@ from botocore.stub import Stubber
 
 from study_planner_api.aws_course_material import (
     KnowledgeBaseIngestion,
-    KnowledgeBaseRetriever,
     S3DocumentStore,
 )
-from study_planner_api.course_material import IngestionJob, RetrievedChunk, SourceRecord
+from study_planner_api.course_material import IngestionJob, SourceRecord
 
 RECORD = SourceRecord(
     subject_id="aws-bedrock-agentcore",
@@ -165,71 +164,3 @@ def test_ingestion_status_maps_bedrock_statistics() -> None:
         "documents_deleted": 1,
     }
     assert job.failure_reasons == ("one document was too large",)
-
-
-def test_retriever_filters_by_subject_and_maps_citation_fields() -> None:
-    runtime = client("bedrock-agent-runtime")
-    with Stubber(runtime) as stubber:
-        stubber.add_response(
-            "retrieve",
-            {
-                "retrievalResults": [
-                    {
-                        "content": {"type": "TEXT", "text": "AgentCore Runtime hosts agents."},
-                        "location": {
-                            "type": "S3",
-                            "s3Location": {"uri": "s3://docs/aws/aaaaaaaaaaaa/document.pdf"},
-                        },
-                        "score": 0.61234567,
-                        "metadata": {
-                            "x-amz-bedrock-kb-chunk-id": "chunk-1",
-                            "subject_id": "aws-bedrock-agentcore",
-                            "source_id": "aaaaaaaaaaaa",
-                            "title": "Runtime",
-                            "official_url": "https://docs.aws.amazon.com/runtime",
-                            "version": "2026-11",
-                        },
-                    },
-                    {
-                        "content": {"type": "TEXT", "text": "Second chunk."},
-                        "location": {"type": "S3", "s3Location": {"uri": "s3://docs/x"}},
-                        "score": 0.4,
-                        "metadata": {"version": 3},
-                    },
-                ]
-            },
-            {
-                "knowledgeBaseId": "KB12345678",
-                "retrievalQuery": {"text": "runtime"},
-                "retrievalConfiguration": {
-                    "vectorSearchConfiguration": {
-                        "numberOfResults": 2,
-                        "filter": {
-                            "equals": {"key": "subject_id", "value": "aws-bedrock-agentcore"}
-                        },
-                    }
-                },
-            },
-        )
-
-        results = KnowledgeBaseRetriever(runtime, "KB12345678").search(
-            "runtime", "aws-bedrock-agentcore", 2
-        )
-
-    assert results[0] == RetrievedChunk(
-        chunk_id="chunk-1",
-        text="AgentCore Runtime hosts agents.",
-        score=0.6123,
-        source_id="aaaaaaaaaaaa",
-        title="Runtime",
-        official_url="https://docs.aws.amazon.com/runtime",
-        version="2026-11",
-    )
-    second = results[1]
-    assert len(second.chunk_id) == 16
-    assert (second.source_id, second.title, second.official_url, second.version) == (
-        "",
-        "Untitled source",
-        "",
-        "3",
-    )

@@ -13,6 +13,7 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
 from study_planner_api.domain import (
+    AwsUpdate,
     Citation,
     ConstraintChange,
     GenerationMetadata,
@@ -332,6 +333,8 @@ def _activity_item(
         item["suggested_minutes"] = activity.suggested_minutes
     if activity.citations:
         item["citations"] = [dict(citation.__dict__) for citation in activity.citations]
+    if activity.updates:
+        item["updates"] = [dict(update.__dict__) for update in activity.updates]
     return item
 
 
@@ -370,6 +373,7 @@ def _version(
                 explanation=item.get("explanation"),
                 suggested_minutes=_optional_int(item.get("suggested_minutes")),
                 citations=tuple(Citation(**cited) for cited in item.get("citations", [])),
+                updates=tuple(AwsUpdate(**update) for update in item.get("updates", [])),
             )
             for item in sorted(activity_items, key=lambda item: item["sequence"])
         ),

@@ -18,6 +18,13 @@ export type Citation = {
   version: string;
 };
 
+export type AwsUpdate = {
+  update_id: string;
+  title: string;
+  url: string;
+  published: string;
+};
+
 export type ProgressStatus = "not_started" | "in_progress" | "done";
 
 export type PlanActivity = {
@@ -26,6 +33,7 @@ export type PlanActivity = {
   explanation: string | null;
   suggested_minutes: number | null;
   citations: Citation[];
+  updates: AwsUpdate[];
   progress_status: ProgressStatus;
 };
 

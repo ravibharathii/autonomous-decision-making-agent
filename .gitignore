@@ -27,3 +27,5 @@ infra/baseline/terraform.tfvars
 # Slice 3b: local admin token and local course material (documents and index)
 .env.admin
 .course-material/
+# Slice 5a: the tool Lambda zip built by Terraform
+infra/baseline/build/

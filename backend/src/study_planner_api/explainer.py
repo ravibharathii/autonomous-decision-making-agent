@@ -7,13 +7,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass, replace
-from typing import Annotated, Protocol
+from typing import Annotated, Any, Protocol
 
 from opentelemetry import trace
 from pydantic import BaseModel, Field
 
 from study_planner_api.course_material import CourseMaterialError, RetrievedChunk
 from study_planner_api.domain import (
+    AwsUpdate,
     Citation,
     Curriculum,
     GenerationMetadata,
@@ -21,7 +22,7 @@ from study_planner_api.domain import (
     StudyPlan,
 )
 
-PROMPT_VERSION = "plan_explainer_v4"
+PROMPT_VERSION = "plan_explainer_v5"
 
 # Loop limits (Slice 3c). Fixed in code: they cap cost and behaviour, so changing them is a
 # reviewed, tested change recorded with the prompt version.
@@ -29,6 +30,8 @@ MAX_MODEL_TURNS = 4  # model calls per plan, including the final structured answ
 MAX_SEARCHES = 3  # further searches are cancelled and the model is told to answer
 SEARCH_RESULT_LIMIT = 5  # passages per search, set by the server, never by the model
 MAX_CITATIONS_PER_TOPIC = 3
+MAX_UPDATE_LOOKUPS = 1  # recent_aws_updates calls per plan (Slice 5a)
+MAX_UPDATES_PER_TOPIC = 2
 
 logger = logging.getLogger("study_planner_api")
 tracer = trace.get_tracer("study_planner_api")
@@ -43,6 +46,10 @@ class ActivityExplanation(BaseModel):
     citations: Annotated[
         list[Annotated[str, Field(min_length=1, max_length=200)]],
         Field(max_length=MAX_CITATIONS_PER_TOPIC),
+    ] = Field(default_factory=list)
+    updates: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=40)]],
+        Field(max_length=MAX_UPDATES_PER_TOPIC),
     ] = Field(default_factory=list)
 
 
@@ -109,6 +116,45 @@ class CourseSearch:
         return chunks
 
 
+class ToolGateway(Protocol):
+    """The read-only tools port (Slice 5a): AgentCore Gateway in the cloud, in-process locally."""
+
+    def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Run one allow-listed tool; the result has "results" or "error"."""
+        ...
+
+
+class UpdatesLookup:
+    """One plan's view of recent AWS announcements: records every update it returned so the
+    agent can only attach those. A failure is told to the model; it is not a fallback."""
+
+    def __init__(self, tools: ToolGateway) -> None:
+        self._tools = tools
+        self.lookups = 0
+        self.failed = False
+        self.returned: dict[str, AwsUpdate] = {}
+
+    def __call__(self, query: str) -> list[dict[str, Any]]:
+        self.lookups += 1
+        with tracer.start_as_current_span("updates.lookup") as span:
+            span.set_attribute("updates.query.content", query)
+            try:
+                response = self._tools.call("aws_whats_new", {"query": query})
+            except Exception:
+                response = {"error": "unavailable"}
+            if "error" in response:
+                self.failed = True
+                span.set_attribute("updates.status", "unavailable")
+                return []
+            found: list[dict[str, Any]] = list(response["results"])
+            span.set_attribute("updates.ids", [item["update_id"] for item in found])
+        for item in found:
+            self.returned[item["update_id"]] = AwsUpdate(
+                item["update_id"], item["title"], item["url"], item["published"]
+            )
+        return found
+
+
 @dataclass(frozen=True)
 class ExplanationRequest:
     """Everything the agent may see. The goal is untrusted learner data."""
@@ -138,7 +184,11 @@ class PlanExplainer(Protocol):
     model_id: str
 
     def explain(
-        self, request: ExplanationRequest, cancel: threading.Event, search: CourseSearch
+        self,
+        request: ExplanationRequest,
+        cancel: threading.Event,
+        search: CourseSearch,
+        updates: UpdatesLookup | None = None,
     ) -> ExplainerResult:
         """Return structured explanations, searching only through search, stopping on cancel."""
         ...
@@ -162,13 +212,18 @@ def allocate_minutes(weights: tuple[int, ...], budget: int) -> list[int]:
     return minutes
 
 
-def _rejection(plan: StudyPlan, output: PlanExplanation, search: CourseSearch) -> str | None:
+def _rejection(
+    plan: StudyPlan, output: PlanExplanation, search: CourseSearch, updates: UpdatesLookup | None
+) -> str | None:
     expected = [activity.topic_id for activity in plan.activities]
     if [item.topic_id for item in output.activities] != expected:
         return "topics_mismatch"
     # Citations are checked, not trusted: each must be a chunk the tool returned in this run.
     if any(cited not in search.retrieved for item in output.activities for cited in item.citations):
         return "citation_invalid"
+    returned = updates.returned if updates else {}
+    if any(update not in returned for item in output.activities for update in item.updates):
+        return "update_invalid"
     return None
 
 
@@ -191,9 +246,12 @@ def _traced_call(
     request: ExplanationRequest,
     cancel: threading.Event,
     search: CourseSearch,
+    updates: UpdatesLookup | None,
 ) -> ExplainerResult:
     with tracer.start_as_current_span("explainer.call"):
-        return explainer.explain(request, cancel, search)
+        if updates is None:
+            return explainer.explain(request, cancel, search)
+        return explainer.explain(request, cancel, search, updates)
 
 
 def explain_plan(
@@ -203,6 +261,7 @@ def explain_plan(
     timeout_seconds: float,
     material: Searcher,
     revision_reason: str | None = None,
+    tools: ToolGateway | None = None,
 ) -> StudyPlan:
     """Return an agent-explained plan, or the baseline plan labelled with a fallback reason."""
     attributes = {
@@ -212,7 +271,7 @@ def explain_plan(
     }
     with tracer.start_as_current_span("plan.explain", attributes=attributes):
         explained = _explain(
-            plan, curriculum, explainer, timeout_seconds, material, revision_reason
+            plan, curriculum, explainer, timeout_seconds, material, revision_reason, tools
         )
         with tracer.start_as_current_span("plan.validate") as span:
             generation = explained.generation
@@ -229,6 +288,10 @@ def explain_plan(
                 for citation in activity.citations
             )
             span.set_attribute("plan.cited_chunk_ids", list(cited))
+            attached = dict.fromkeys(
+                update.update_id for activity in explained.activities for update in activity.updates
+            )
+            span.set_attribute("plan.update_ids", list(attached))
         return explained
 
 
@@ -239,8 +302,10 @@ def _explain(
     timeout_seconds: float,
     material: Searcher,
     revision_reason: str | None,
+    tools: ToolGateway | None,
 ) -> StudyPlan:
     search = CourseSearch(material, plan.subject_id)
+    updates = UpdatesLookup(tools) if tools is not None else None
     request = ExplanationRequest(
         subject_name=curriculum.display_name,
         goal=plan.goal,
@@ -263,9 +328,9 @@ def _explain(
             # call's spans join this request's trace instead of starting a new one.
             context = contextvars.copy_context()
             result = executor.submit(
-                context.run, _traced_call, explainer, request, cancel, search
+                context.run, _traced_call, explainer, request, cancel, search, updates
             ).result(timeout_seconds)
-            reason = _rejection(plan, result.explanation, search)
+            reason = _rejection(plan, result.explanation, search, updates)
     except FutureTimeoutError:
         cancel.set()
         reason = "timeout"
@@ -318,6 +383,9 @@ def _explain(
             explanation=item.explanation,
             suggested_minutes=allocated,
             citations=_citations(item.citations, search),
+            updates=tuple(updates.returned[update_id] for update_id in dict.fromkeys(item.updates))
+            if updates
+            else (),
         )
         for activity, item, allocated in zip(
             plan.activities, result.explanation.activities, minutes, strict=True

@@ -6,9 +6,7 @@ from uuid import UUID
 from fastapi.testclient import TestClient
 
 
-def test_create_plan_logs_the_returned_correlation_id(
-    client: TestClient, caplog: object
-) -> None:
+def test_create_plan_logs_the_returned_correlation_id(client: TestClient, caplog: object) -> None:
     """One safe correlation identifier connects the response and backend log."""
     typed_caplog = caplog
     with typed_caplog.at_level(logging.INFO, logger="study_planner_api"):

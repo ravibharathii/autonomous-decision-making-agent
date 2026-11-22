@@ -1175,6 +1175,7 @@ source = { editable = "." }
 dependencies = [
     { name = "boto3" },
     { name = "fastapi" },
+    { name = "mcp" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-instrumentation-botocore" },
     { name = "opentelemetry-instrumentation-fastapi" },
@@ -1199,6 +1200,7 @@ dev = [
 requires-dist = [
     { name = "boto3", specifier = ">=1.40,<2" },
     { name = "fastapi", specifier = ">=0.120,<1" },
+    { name = "mcp", specifier = ">=2.3,<3" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.45.2" },
     { name = "opentelemetry-instrumentation-botocore", specifier = ">=0.66b2" },
     { name = "opentelemetry-instrumentation-fastapi", specifier = ">=0.66b2" },

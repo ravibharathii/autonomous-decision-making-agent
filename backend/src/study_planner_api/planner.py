@@ -58,4 +58,3 @@ def create_plan(
         target_weeks=request.target_weeks,
         activities=activities,
     )
-

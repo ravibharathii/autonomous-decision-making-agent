@@ -62,7 +62,7 @@ def test_a_revision_returns_the_next_version_with_what_changed(client: TestClien
     }
     assert body["what_changed"]["frozen_topics"] == []
     assert sum(a["suggested_minutes"] for a in body["activities"]) == 960
-    assert body["generation"]["prompt_version"] == "plan_explainer_v4"
+    assert body["generation"]["prompt_version"] == "plan_explainer_v5"
     latest = client.get(f"/plans/{plan['plan_id']}").json()
     assert (latest["version"], latest["latest_version"]) == (2, 2)
     assert latest["what_changed"] == body["what_changed"]

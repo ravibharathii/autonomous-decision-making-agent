@@ -323,7 +323,7 @@ def test_course_material_is_built_from_the_environment_on_first_use(
 ) -> None:
     built: list[str] = []
 
-    def factory(env: Any, make_table: Any) -> Any:
+    def factory(env: Any, make_table: Any, make_tools: Any) -> Any:
         def build() -> CourseMaterialService:
             built.append("built")
             return parts.service

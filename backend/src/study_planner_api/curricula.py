@@ -53,4 +53,3 @@ def get_curriculum(subject_id: str) -> Curriculum:
         return CURRICULA[subject_id]
     except KeyError as error:
         raise CurriculumNotFoundError(subject_id) from error
-

@@ -34,8 +34,8 @@ const plan: api.Plan = {
   weekly_minutes: 300,
   target_weeks: 8,
   activities: [
-    { sequence: 1, topic_id: "agent-fundamentals", explanation: null, suggested_minutes: null, citations: [], progress_status: "not_started" },
-    { sequence: 2, topic_id: "strands-fundamentals", explanation: null, suggested_minutes: null, citations: [], progress_status: "not_started" }
+    { sequence: 1, topic_id: "agent-fundamentals", explanation: null, suggested_minutes: null, citations: [], updates: [], progress_status: "not_started" },
+    { sequence: 2, topic_id: "strands-fundamentals", explanation: null, suggested_minutes: null, citations: [], updates: [], progress_status: "not_started" }
   ],
   generation: null,
   created_at: "2026-11-21T10:00:00.000Z",
@@ -208,7 +208,7 @@ describe("study planner page", () => {
       ...plan,
       subject_id: "azure-ai-foundry",
       activities: [
-        { sequence: 1, topic_id: "foundry-projects", explanation: null, suggested_minutes: null, citations: [], progress_status: "not_started" }
+        { sequence: 1, topic_id: "foundry-projects", explanation: null, suggested_minutes: null, citations: [], updates: [], progress_status: "not_started" }
       ]
     };
     vi.mocked(api.createPlan).mockResolvedValue(azurePlan);
@@ -317,6 +317,7 @@ describe("study planner page", () => {
           explanation: "Start here to learn how agents decide.",
           suggested_minutes: 480,
           citations: [],
+          updates: [],
           progress_status: "not_started"
         }
       ],
@@ -356,6 +357,7 @@ describe("study planner page", () => {
               version: "1"
             }
           ],
+          updates: [],
           progress_status: "not_started"
         },
         {
@@ -364,6 +366,7 @@ describe("study planner page", () => {
           explanation: "Then learn Strands.",
           suggested_minutes: 180,
           citations: [],
+          updates: [],
           progress_status: "not_started"
         }
       ],
@@ -401,7 +404,7 @@ describe("study planner page", () => {
     vi.mocked(api.getPlan).mockResolvedValue({
       ...plan,
       activities: [
-        { sequence: 1, topic_id: "agent-fundamentals", explanation: markup, suggested_minutes: 5, citations: [], progress_status: "not_started" }
+        { sequence: 1, topic_id: "agent-fundamentals", explanation: markup, suggested_minutes: 5, citations: [], updates: [], progress_status: "not_started" }
       ],
       generation
     });
@@ -964,5 +967,43 @@ describe("study planner page", () => {
     expect(await screen.findByText("That version could not be opened.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Version history" }));
     expect(screen.queryByRole("list", { name: "Versions of this plan" })).not.toBeInTheDocument();
+  });
+
+  it("shows recent AWS updates as safe links on the topics they belong to", async () => {
+    localStorage.setItem("activePlanId", plan.plan_id);
+    vi.mocked(api.getPlan).mockResolvedValue({
+      ...plan,
+      activities: [
+        {
+          ...plan.activities[0],
+          explanation: "Start with agent fundamentals.",
+          suggested_minutes: 300,
+          updates: [
+            {
+              update_id: "upd-1",
+              title: "AgentCore Memory adds metadata",
+              url: "https://aws.amazon.com/about-aws/whats-new/2026/11/memory/",
+              published: "2026-11-20"
+            },
+            { update_id: "upd-2", title: "Lookalike", url: "https://aws.amazon.com.evil.example/x", published: "2026-11-19" },
+            { update_id: "upd-3", title: "Plain http", url: "http://aws.amazon.com/x", published: "2026-11-18" },
+            { update_id: "upd-4", title: "Not a URL", url: "not a url", published: "2026-11-17" }
+          ]
+        },
+        plan.activities[1]
+      ]
+    });
+    render(<Page />);
+
+    const updates = await screen.findByRole("list", { name: "Recent AWS updates for Agent Fundamentals" });
+    const link = within(updates).getByRole("link", { name: "AgentCore Memory adds metadata" });
+    expect(link).toHaveAttribute("href", "https://aws.amazon.com/about-aws/whats-new/2026/11/memory/");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(within(updates).getByText("2026-11-20")).toBeInTheDocument();
+    expect(within(updates).queryByRole("link", { name: "Lookalike" })).toBeNull();
+    expect(within(updates).getByText("Lookalike")).toBeInTheDocument();
+    expect(within(updates).queryByRole("link", { name: "Plain http" })).toBeNull();
+    expect(within(updates).getByText("Not a URL")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Recent AWS updates for Strands Fundamentals" })).toBeNull();
   });
 });

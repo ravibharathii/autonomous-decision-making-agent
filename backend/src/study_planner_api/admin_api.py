@@ -25,6 +25,7 @@ from study_planner_api.course_material import (
     SourceUpload,
     SourceVersionExistsError,
 )
+from study_planner_api.tool_gateway import ToolUnavailableError
 
 MIN_TOKEN_LENGTH = 24
 logger = logging.getLogger("study_planner_api")
@@ -170,6 +171,9 @@ def _service_errors() -> Iterator[None]:
         raise HTTPException(409, str(error)) from error
     except CourseMaterialError as error:
         raise HTTPException(400, str(error)) from error
+    except ToolUnavailableError as error:
+        logger.warning("course_material_search_unavailable")
+        raise HTTPException(503, "Course material search is unavailable") from error
     except ClientError as error:
         code = error.response["Error"]["Code"]
         logger.warning("course_material_failed error_code=%s", code)

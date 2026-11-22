@@ -13,6 +13,8 @@ for _name in (
     "COURSE_MATERIAL_BACKEND",
     "ADMIN_TOKEN",
     "LEARNER_MEMORY_BACKEND",
+    "TOOLS_BACKEND",
+    "GATEWAY_URL",
 ):
     os.environ.pop(_name, None)
 # Local course material defaults to a fresh empty folder, never the developer's own material.

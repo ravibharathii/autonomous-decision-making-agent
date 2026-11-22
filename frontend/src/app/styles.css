@@ -202,3 +202,19 @@ button.link {
   margin-left: 0.5rem;
   font-size: 0.9rem;
 }
+
+/* Slice 5a: recent AWS updates */
+.updates .label {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.updates ul {
+  margin: 0;
+  padding-left: 1rem;
+}
+
+.updates small {
+  color: #5a6475;
+}
