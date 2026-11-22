@@ -9,6 +9,8 @@
 #   AC-06 (5a): the app role reaches course search only through the tool Gateway: Retrieve is now
 #               denied, InvokeGateway allowed, the tool Lambda cannot be invoked directly; the
 #               admin role cannot use the Gateway. Cost: two MCP initialize calls (< $0.0001).
+#   AC-02 (5c): the app role may invoke every model in model_catalog.json (one 5-token Converse
+#               each, under $0.001 in total) and read public prices; Sonnet stays denied.
 #   AC-07 (5b): neither the app nor the admin role can read the GitHub token: GetResourceApiKey,
 #               GetWorkloadAccessToken and the token's secret are denied (only the gateway role,
 #               checked by infra tests, may). No value is ever printed. Cost: none.
@@ -126,6 +128,16 @@ get_workload_token() {
   aws bedrock-agentcore get-workload-access-token --region "$region" \
     --workload-name "$gateway_workload" --query "length(workloadAccessToken)"
 }
+catalog_models="$(python3 -c 'import json,sys; print(" ".join(m["model_id"] for m in json.load(open(sys.argv[1]))["models"]))' "$project_dir/backend/src/study_planner_api/model_catalog.json")"
+converse_model() {
+  aws bedrock-runtime converse --region "$region" --model-id "$1" \
+    --messages '[{"role":"user","content":[{"text":"hi"}]}]' --inference-config maxTokens=5 \
+    --query "usage.outputTokens"
+}
+read_prices() {
+  aws pricing get-products --region us-east-1 --service-code AmazonBedrock --max-items 1 \
+    --filters Type=TERM_MATCH,Field=regionCode,Value=us-east-2 --query "length(PriceList)"
+}
 probe_file="$(mktemp)"
 trap 'rm -f "$probe_file"' EXIT
 echo "least-privilege probe" > "$probe_file"
@@ -134,6 +146,10 @@ use_role "$app_role"
 expect_allowed "app: approved table study-planner" \
   aws dynamodb describe-table --region "$region" --table-name study-planner
 expect_denied "app: unapproved model Claude Sonnet 4.6" converse
+for model in $catalog_models; do
+  expect_allowed "app: catalog model $model" converse_model "$model"
+done
+expect_allowed "app: read public Bedrock prices" read_prices
 expect_denied "app: another DynamoDB table" \
   aws dynamodb describe-table --region "$region" --table-name some-other-table
 expect_denied "app: listing all tables" aws dynamodb list-tables --region "$region"
@@ -162,6 +178,7 @@ use_role "$admin_role"
 expect_allowed "admin: list ingestion jobs" aws bedrock-agent list-ingestion-jobs \
   --region "$region" --knowledge-base-id "$knowledge_base" --data-source-id "$data_source"
 expect_denied "admin: invoke a chat model" converse
+expect_denied "admin: invoke a catalog model" converse_model "deepseek.v3.2"
 expect_denied "admin: Retrieve from our Knowledge Base" retrieve "$knowledge_base"
 expect_denied "admin: Retrieve from another Knowledge Base" retrieve "$other_knowledge_base"
 expect_denied "admin: read the plan table" \

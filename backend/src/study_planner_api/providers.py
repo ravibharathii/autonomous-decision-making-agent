@@ -1,6 +1,8 @@
 """Select the plan explainer from configuration: fake, local (Ollama) or cloud (Bedrock)."""
 
+import threading
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from strands.models.bedrock import BedrockModel
@@ -31,7 +33,9 @@ def _required(env: Mapping[str, str], name: str) -> str:
     return value
 
 
-def _strands_model(env: Mapping[str, str], provider: str) -> tuple[Any, str]:
+def _strands_model(
+    env: Mapping[str, str], provider: str, model_id: str | None = None
+) -> tuple[Any, str]:
     """The configured Strands model and its ID, shared by the explainer and the chooser."""
     if provider == "ollama":
         model_id = _required(env, "OLLAMA_MODEL")
@@ -41,7 +45,7 @@ def _strands_model(env: Mapping[str, str], provider: str) -> tuple[Any, str]:
             max_tokens=model_max_tokens(env),
         )
         return model, model_id
-    model_id = _required(env, "BEDROCK_MODEL_ID")
+    model_id = model_id or _required(env, "BEDROCK_MODEL_ID")
     model = BedrockModel(
         region_name=env.get("BEDROCK_REGION", "us-east-2"),
         model_id=model_id,
@@ -84,6 +88,61 @@ def build_drafter(env: Mapping[str, str]) -> StudyLogDrafter:
         return FakeStudyLogDrafter()
     model, model_id = _strands_model(env, provider)
     return StrandsStudyLogDrafter(model, provider, model_id)
+
+
+@dataclass(frozen=True)
+class ModelAgents:
+    """The three agents a plan uses, all on one model (Slice 5c)."""
+
+    explainer: PlanExplainer
+    chooser: ActivityChooser
+    drafter: StudyLogDrafter
+
+
+class AgentFactory:
+    """One agent set per catalog model on Bedrock; the same set for fake and Ollama, which run
+    whatever the learner picked on their own model (and say so in the plan's generation)."""
+
+    def __init__(
+        self,
+        env: Mapping[str, str],
+        explainer: PlanExplainer | None = None,
+        chooser: ActivityChooser | None = None,
+        drafter: StudyLogDrafter | None = None,
+    ) -> None:
+        self._env = dict(env)
+        self.provider = _provider(env)
+        self._overrides = (explainer, chooser, drafter)
+        self._shared: ModelAgents | None = None
+        if self.provider != "bedrock":
+            self._shared = self._build(None)
+        else:
+            model_max_tokens(env)
+        self._cache: dict[str, ModelAgents] = {}
+        self._lock = threading.Lock()
+
+    def _build(self, model_id: str | None) -> ModelAgents:
+        explainer, chooser, drafter = self._overrides
+        if self.provider == "fake":
+            return ModelAgents(
+                explainer or FakePlanExplainer(),
+                chooser or FakeActivityChooser(),
+                drafter or FakeStudyLogDrafter(),
+            )
+        model, built_id = _strands_model(self._env, self.provider, model_id)
+        return ModelAgents(
+            explainer or StrandsPlanExplainer(model, self.provider, built_id),
+            chooser or StrandsActivityChooser(model, self.provider, built_id),
+            drafter or StrandsStudyLogDrafter(model, self.provider, built_id),
+        )
+
+    def for_model(self, model_id: str) -> ModelAgents:
+        if self._shared is not None:
+            return self._shared
+        with self._lock:
+            if model_id not in self._cache:
+                self._cache[model_id] = self._build(model_id)
+            return self._cache[model_id]
 
 
 def planner_timeout_seconds(env: Mapping[str, str]) -> float:

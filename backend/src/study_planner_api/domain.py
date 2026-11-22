@@ -81,6 +81,8 @@ class GenerationMetadata:
     fallback_reason: str | None = None
     searches: int | None = None
     model_turns: int | None = None
+    cost_micro_usd: int | None = None  # tokens x the model's prices (Slice 5c); USD = / 1e6
+    price_as_of: str | None = None
 
 
 PROGRESS_STATUSES = ("not_started", "in_progress", "done")
@@ -142,6 +144,7 @@ class StudyPlan:
     reason: str | None = None  # why the learner revised (versions above 1)
     what_changed: WhatChanged | None = None
     latest_version: int | None = None  # set when read from storage; None means this version
+    model_id: str | None = None  # the catalog model the learner chose (Slice 5c); None before
 
 
 @dataclass(frozen=True)

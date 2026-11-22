@@ -3,6 +3,7 @@ export type CreatePlanRequest = {
   goal: string;
   weekly_minutes: number;
   target_weeks: number;
+  model_id?: string;
 };
 
 export type Subject = {
@@ -48,6 +49,8 @@ export type Generation = {
   fallback_reason: string | null;
   searches: number | null;
   model_turns: number | null;
+  cost_usd?: number | null;
+  price_as_of?: string | null;
 };
 
 export type ConstraintChange = {
@@ -79,6 +82,7 @@ export type Plan = CreatePlanRequest & {
   latest_version: number;
   reason: string | null;
   what_changed: WhatChanged | null;
+  model_id?: string | null;
 };
 
 export type RevisionRequest = {
@@ -392,4 +396,31 @@ export function retryStudyLog(planId: string, logId: string): Promise<StudyLog> 
 
 export function listStudyLogs(planId: string): Promise<StudyLog[]> {
   return studyLogRequest(`${planId}/study-logs`);
+}
+
+// --- Slice 5c: the curated models, most expensive estimated plan first --------------------
+
+export type CatalogModel = {
+  model_id: string;
+  label: string;
+  provider: string;
+  open_weights: boolean;
+  default: boolean;
+  input_per_million: number | null;
+  output_per_million: number | null;
+  estimated_plan_cost_usd: number | null;
+};
+
+export type ModelList = {
+  models: CatalogModel[];
+  prices_as_of: string | null;
+  runs_on: "bedrock" | "fake" | "ollama";
+};
+
+export async function listModels(): Promise<ModelList> {
+  const response = await fetch(`${API_URL}/models`);
+  if (!response.ok) {
+    throw new Error("Unable to load the models");
+  }
+  return response.json() as Promise<ModelList>;
 }

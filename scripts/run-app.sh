@@ -8,6 +8,7 @@
 #                                   AgentCore Memory for learner preferences (Slice 4b);
 #                                   course search and What's New via AgentCore Gateway (Slice 5a);
 #                                   study logs posted to the GitHub sandbox via the Gateway (5b);
+#                                   the model dropdown with live Price List prices (5c);
 #                                   traces to Langfuse and CloudWatch / X-Ray (needs `make cloud-up`)
 # Langfuse: http://localhost:3001 (login owner@study-planner.local, password in .env.observability)
 # Admin:    http://127.0.0.1:3000/admin (token: grep ADMIN_TOKEN .env.admin)
@@ -66,6 +67,7 @@ case "${1:---fake}" in
     export KNOWLEDGE_BASE_ID DATA_SOURCE_ID DOCUMENTS_BUCKET
     export LEARNER_MEMORY_BACKEND=agentcore AGENTCORE_MEMORY_ID
     export TOOLS_BACKEND=gateway GATEWAY_URL STUDY_LOG_REPOSITORY
+    export PRICES_BACKEND=aws  # Slice 5c: live Bedrock prices for the model dropdown
     echo "Assumed $role_arn until $(date -v+1H '+%H:%M' 2>/dev/null || date -d '+1 hour' '+%H:%M')"
     ;;
   *)

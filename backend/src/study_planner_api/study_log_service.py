@@ -181,7 +181,7 @@ class StudyLogService:
         self,
         logs: StudyLogRepository,
         tools: Callable[[], AppTools],
-        drafter: StudyLogDrafter,
+        drafter: StudyLogDrafter | Callable[[StudyPlan], StudyLogDrafter],
         timeout_seconds: float,
         repository: str,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -189,7 +189,10 @@ class StudyLogService:
     ) -> None:
         self._logs = logs
         self._tools = tools
-        self._drafter = drafter
+        # One drafter, or the plan's own (Slice 5c: the plan's model drafts its log).
+        self._drafter_for: Callable[[StudyPlan], StudyLogDrafter] = (
+            (lambda _plan: drafter) if hasattr(drafter, "draft") else drafter  # type: ignore[assignment,return-value]
+        )
         self._timeout = timeout_seconds
         self._repository = repository
         self._clock = clock
@@ -227,7 +230,10 @@ class StudyLogService:
             raise DailyLimitError(f"At most {MAX_SENT_PER_DAY} study logs per plan per day")
         with tracer.start_as_current_span("study_log.draft") as span:
             outcome = draft_text(
-                draft_request(plan, curriculum, note), self._drafter, learner_id, self._timeout
+                draft_request(plan, curriculum, note),
+                self._drafter_for(plan),
+                learner_id,
+                self._timeout,
             )
             log_id = self._new_id()
             body = with_marker(outcome.text.body, log_id)

@@ -71,6 +71,8 @@ class DynamoDBPlanRepository:
         }
         if plan.generation is not None:
             metadata["generation"] = dict(plan.generation.__dict__)
+        if plan.model_id is not None:
+            metadata["model_id"] = plan.model_id
         if plan.learner_id is not None and plan.created_at is not None:
             # Only plan items carry the index keys, so the index stays sparse.
             metadata["learner_id"] = plan.learner_id
@@ -388,6 +390,7 @@ def _version(
         reason=source.get("reason"),
         what_changed=_what_changed(source.get("what_changed")),
         latest_version=latest,
+        model_id=metadata.get("model_id"),
     )
 
 
@@ -431,6 +434,8 @@ def _generation(item: dict[str, Any] | None) -> GenerationMetadata | None:
         fallback_reason=item.get("fallback_reason"),
         searches=_optional_int(item.get("searches")),
         model_turns=_optional_int(item.get("model_turns")),
+        cost_micro_usd=_optional_int(item.get("cost_micro_usd")),
+        price_as_of=item.get("price_as_of"),
     )
 
 

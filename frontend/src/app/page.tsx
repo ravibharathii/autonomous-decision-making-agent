@@ -15,6 +15,7 @@ import {
   type AwsUpdate,
   type Citation,
   type Generation,
+  type ModelList,
   type NextActivity,
   type Plan,
   type PlanActivity,
@@ -25,6 +26,7 @@ import {
 } from "@/lib/api";
 import { topicLabel } from "@/lib/labels";
 
+import { defaultModelId, ModelLine, ModelPicker } from "./model-picker";
 import { RevisePanel, VersionHistory, WhatChangedPanel } from "./revision";
 import { StudyLogPanel } from "./study-log";
 
@@ -297,6 +299,8 @@ export default function Page() {
   const [goal, setGoal] = useState("Build and deploy a working agent");
   const [weeklyMinutes, setWeeklyMinutes] = useState("300");
   const [targetWeeks, setTargetWeeks] = useState("8");
+  const [modelId, setModelId] = useState("");
+  const [models, setModels] = useState<ModelList | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -397,7 +401,8 @@ export default function Page() {
         subject_id: subjectId,
         goal,
         weekly_minutes: Number(weeklyMinutes),
-        target_weeks: Number(targetWeeks)
+        target_weeks: Number(targetWeeks),
+        ...(modelId ? { model_id: modelId } : {})
       });
       localStorage.setItem("activePlanId", created.plan_id);
       setViewing(null);
@@ -479,6 +484,16 @@ export default function Page() {
                 </label>
               </div>
 
+              <ModelPicker
+                value={modelId}
+                onChange={setModelId}
+                onLoaded={(loaded) => {
+                  setModels(loaded);
+                  setModelId((current) => current || defaultModelId(loaded));
+                }}
+                disabled={loading}
+              />
+
               <button type="submit" disabled={loading || !subjectId}>
                 {loading ? "Creating plan…" : "Create study plan"}
               </button>
@@ -544,6 +559,11 @@ export default function Page() {
               <p className="subject">Subject: {subjectName(subjects, shown.subject_id)}</p>
               <p className="goal">{shown.goal}</p>
               <GenerationLabel generation={shown.generation} />
+              <ModelLine
+                modelId={shown.model_id}
+                costUsd={shown.generation?.cost_usd}
+                models={models}
+              />
               <WhatChangedPanel plan={shown} />
               <div className="plan-actions">
                 {viewing ? null : (

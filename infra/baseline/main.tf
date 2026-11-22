@@ -76,13 +76,18 @@ resource "aws_iam_role_policy" "app" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid    = "InvokeApprovedModelOnly"
-        Effect = "Allow"
-        Action = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
-        Resource = concat(
-          ["arn:aws:bedrock:${var.region}:${local.account_id}:inference-profile/${var.inference_profile_id}"],
-          [for r in var.model_regions : "arn:aws:bedrock:${r}::foundation-model/${var.foundation_model_id}"]
-        )
+        # Slice 5c: every model in backend/src/study_planner_api/model_catalog.json (models.tf).
+        Sid      = "InvokeCatalogModelsOnly"
+        Effect   = "Allow"
+        Action   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+        Resource = local.catalog_model_arns
+      },
+      {
+        # Slice 5c: public Bedrock prices for the model dropdown. GetProducts has no resources.
+        Sid      = "ReadPublicPricesOnly"
+        Effect   = "Allow"
+        Action   = ["pricing:GetProducts"]
+        Resource = "*"
       },
       {
         Sid      = "PlanTableOnly"

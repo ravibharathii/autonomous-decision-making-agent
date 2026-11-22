@@ -235,6 +235,24 @@ The app has one write to the outside world: a GitHub "study log" issue.
 - **No duplicates:** a conditional write, plus a marker in the issue body, mean double clicks
   and retries after a timeout never post twice. Every step is kept as an audit event.
 
+## Slice 5c: choose the model, most expensive first
+
+```bash
+./scripts/run-app.sh --cloud            # live Price List prices; plans run on the chosen model
+./scripts/cloud-model-check.sh          # one plan per catalog model, with cost
+./scripts/verify-slice-05c.sh           # every offline gate
+```
+
+The plan form has a **Model** dropdown of 7 Bedrock models, 5 of them with open weights (Kimi
+K2.5, DeepSeek v3.2, Mistral Large 3, Qwen3 235B, gpt-oss-120b).
+- **Sorting:** by estimated cost per plan, from live AWS Price List prices, most expensive
+  first.
+- **One model per plan:** the plan, its next activity, revisions and study log all run on the
+  chosen model, and the plan shows what it cost.
+- **Why these 7:** each passed a probe for Converse tool use.
+- **IAM:** the app role may invoke exactly these models, read from the same
+  `model_catalog.json` the API uses.
+
 ## Working agreement
 
 Each slice is a fully working vertical capability. We validate it before beginning the next slice.

@@ -25,7 +25,13 @@ from study_planner_api.admin_api import (
 from study_planner_api.course_material import CourseMaterialService
 from study_planner_api.course_material_backend import course_material_factory
 from study_planner_api.curricula import CurriculumNotFoundError, get_curriculum, list_curricula
-from study_planner_api.domain import PlanPage, PlanRequest, StudyPlan, TopicProgress
+from study_planner_api.domain import (
+    GenerationMetadata,
+    PlanPage,
+    PlanRequest,
+    StudyPlan,
+    TopicProgress,
+)
 from study_planner_api.dynamodb_repository import repository_factory, table_factory
 from study_planner_api.explainer import PlanExplainer, ToolGateway, explain_plan
 from study_planner_api.learner_memory import (
@@ -38,6 +44,14 @@ from study_planner_api.learner_memory import (
     remember,
 )
 from study_planner_api.logging_config import configure_logging
+from study_planner_api.model_catalog import (
+    UnknownModelError,
+    catalog_model,
+    default_model,
+    plan_cost_micro_usd,
+    priced_models,
+    prices_factory,
+)
 from study_planner_api.next_activity import (
     ActivityChooser,
     Suggestion,
@@ -45,12 +59,7 @@ from study_planner_api.next_activity import (
     topic_title,
 )
 from study_planner_api.planner import create_plan
-from study_planner_api.providers import (
-    build_chooser,
-    build_drafter,
-    build_explainer,
-    planner_timeout_seconds,
-)
+from study_planner_api.providers import AgentFactory, ModelAgents, planner_timeout_seconds
 from study_planner_api.repository import (
     InvalidCursorError,
     PlanAlreadyExistsError,
@@ -88,6 +97,7 @@ class CreatePlanRequest(BaseModel):
     goal: Annotated[str, Field(min_length=1, max_length=500)]
     weekly_minutes: Annotated[int, Field(gt=0)]
     target_weeks: Annotated[int, Field(gt=0)]
+    model_id: Annotated[str | None, Field(min_length=1, max_length=200)] = None
 
 
 class SubjectResponse(BaseModel):
@@ -141,6 +151,29 @@ class GenerationResponse(BaseModel):
     fallback_reason: str | None
     searches: int | None
     model_turns: int | None
+    cost_usd: float | None = None
+    price_as_of: str | None = None
+
+
+class CatalogModelResponse(BaseModel):
+    """One model in the dropdown (Slice 5c)."""
+
+    model_id: str
+    label: str
+    provider: str
+    open_weights: bool
+    default: bool
+    input_per_million: float | None
+    output_per_million: float | None
+    estimated_plan_cost_usd: float | None
+
+
+class ModelListResponse(BaseModel):
+    """The curated models, most expensive estimated plan first."""
+
+    models: list[CatalogModelResponse]
+    prices_as_of: str | None
+    runs_on: str  # bedrock runs the chosen model; fake and ollama run their own
 
 
 class ConstraintChangeResponse(BaseModel):
@@ -184,6 +217,7 @@ class PlanResponse(BaseModel):
     latest_version: int
     reason: str | None
     what_changed: WhatChangedResponse | None
+    model_id: str | None = None
 
 
 class RevisionRequest(BaseModel):
@@ -345,7 +379,7 @@ def _response(plan: StudyPlan) -> PlanResponse:
             )
             for activity in plan.activities
         ],
-        generation=GenerationResponse(**plan.generation.__dict__) if plan.generation else None,
+        generation=_generation_response(plan.generation) if plan.generation else None,
         created_at=plan.created_at,
         latest_version=plan.latest_version or plan.version,
         reason=plan.reason,
@@ -358,7 +392,18 @@ def _response(plan: StudyPlan) -> PlanResponse:
             if (what := plan.what_changed)
             else None
         ),
+        model_id=plan.model_id,
     )
+
+
+def _usd(micro: int | None) -> float | None:
+    return None if micro is None else round(micro / 1_000_000, 6)
+
+
+def _generation_response(generation: GenerationMetadata) -> GenerationResponse:
+    fields = dict(generation.__dict__)
+    cost = fields.pop("cost_micro_usd")
+    return GenerationResponse(**fields, cost_usd=_usd(cost))
 
 
 def create_app(
@@ -373,15 +418,39 @@ def create_app(
     tools: ToolGateway | None = None,
     study_logs: StudyLogRepository | None = None,
     drafter: StudyLogDrafter | None = None,
+    agents: Any = None,
 ) -> FastAPI:
     """Create an application with injectable persistence, explainer and tracing.
 
     All configuration is read here so an invalid setting stops the API at startup.
     """
     configure_logging(os.environ)
-    plan_explainer = explainer or build_explainer(os.environ)
-    activity_chooser = chooser or build_chooser(os.environ)
-    study_log_drafter = drafter or build_drafter(os.environ)
+    # Slice 5c: every agent runs on the plan's model (one agent set per catalog model).
+    agent_factory = agents or AgentFactory(os.environ, explainer, chooser, drafter)
+    runs_on = getattr(agent_factory, "provider", "fake")
+    make_prices = prices_factory(os.environ)
+    price_source: list[Any] = []
+
+    def prices() -> Any:
+        if not price_source:
+            price_source.append(make_prices())
+        return price_source[0].prices()
+
+    def agents_for(plan: StudyPlan) -> ModelAgents:
+        return cast(ModelAgents, agent_factory.for_model(plan.model_id or default_model().model_id))
+
+    def costed(generation: GenerationMetadata | None, model_id: str) -> GenerationMetadata | None:
+        """Tokens x live prices, only for runs on Bedrock (the chosen model really ran)."""
+        if generation is None or generation.provider != "bedrock":
+            return generation
+        table = prices()
+        cost = plan_cost_micro_usd(
+            table.prices.get(model_id), generation.input_tokens, generation.output_tokens
+        )
+        return replace(
+            generation, cost_micro_usd=cost, price_as_of=table.as_of if cost is not None else None
+        )
+
     study_log_repository = repository_name(os.environ)
     make_memory = learner_memory_factory(os.environ)
     subjects = [curriculum.subject_id for curriculum in list_curricula()]
@@ -468,7 +537,7 @@ def create_app(
             application.state.study_log_service = StudyLogService(
                 application.state.study_logs,
                 lambda: cast(AppTools, read_tools()),
-                study_log_drafter,
+                lambda plan: agents_for(plan).drafter,
                 explain_timeout,
                 study_log_repository,
             )
@@ -486,6 +555,27 @@ def create_app(
             for item in list_curricula()
         ]
 
+    @application.get("/models", response_model=ModelListResponse)
+    def get_models() -> ModelListResponse:
+        table = prices()
+        return ModelListResponse(
+            models=[
+                CatalogModelResponse(
+                    model_id=item.model.model_id,
+                    label=item.model.label,
+                    provider=item.model.provider,
+                    open_weights=item.model.open_weights,
+                    default=item.model.default,
+                    input_per_million=item.price.input_per_million if item.price else None,
+                    output_per_million=item.price.output_per_million if item.price else None,
+                    estimated_plan_cost_usd=_usd(item.estimated_plan_micro_usd),
+                )
+                for item in priced_models(table)
+            ],
+            prices_as_of=table.as_of,
+            runs_on=runs_on,
+        )
+
     @application.post("/plans", status_code=201, response_model=PlanResponse)
     def post_plan(
         payload: CreatePlanRequest, response: Response, x_learner_id: LearnerHeader = None
@@ -495,6 +585,14 @@ def create_app(
         request_span = trace.get_current_span()
         request_span.set_attribute("correlation_id", correlation_id)
         request_span.set_attribute("http.request.body", payload.model_dump_json())
+        model_id = payload.model_id or default_model().model_id
+        try:
+            catalog_model(model_id)
+        except UnknownModelError as error:
+            raise HTTPException(
+                status_code=422, detail=f"Model '{model_id}' is not offered"
+            ) from error
+        request_span.set_attribute("plan.model_id", model_id)
         try:
             curriculum = get_curriculum(payload.subject_id)
         except CurriculumNotFoundError as error:
@@ -504,7 +602,7 @@ def create_app(
             ) from error
         with tracer.start_as_current_span("planner.create_plan"):
             baseline = create_plan(
-                PlanRequest(**payload.model_dump()),
+                PlanRequest(**payload.model_dump(exclude={"model_id"})),
                 curriculum,
                 str(uuid4()),
                 correlation_id,
@@ -512,12 +610,20 @@ def create_app(
         plan = explain_plan(
             baseline,
             curriculum,
-            plan_explainer,
+            agent_factory.for_model(model_id).explainer,
             explain_timeout,
             material=material(),
             tools=read_tools(),
         )
-        plan = replace(plan, learner_id=learner_id, created_at=_now())
+        plan = replace(
+            plan,
+            learner_id=learner_id,
+            created_at=_now(),
+            model_id=model_id,
+            generation=costed(plan.generation, model_id),
+        )
+        cost = plan.generation.cost_micro_usd if plan.generation else None
+        request_span.set_attribute("plan.cost_usd", _usd(cost) or 0.0)
         try:
             plans().create(plan)
         except PlanAlreadyExistsError as error:
@@ -589,7 +695,7 @@ def create_app(
         )
         with tracer.start_as_current_span("next_activity.suggest"):
             suggestion = suggest_next_activity(
-                plan, curriculum, activity_chooser, tuple(memories), explain_timeout
+                plan, curriculum, agents_for(plan).chooser, tuple(memories), explain_timeout
             )
         if not suggestion.plan_complete:
             write_status = remember(
@@ -682,7 +788,7 @@ def create_app(
                     current,
                     changes,
                     get_curriculum(current.subject_id),
-                    plan_explainer,
+                    agents_for(current).explainer,
                     explain_timeout,
                     material(),
                     correlation_id,
@@ -693,6 +799,11 @@ def create_app(
                 raise conflict(
                     "Nothing left to re-plan: every topic is done.", "nothing_left"
                 ) from error
+            revised = replace(
+                revised,
+                model_id=current.model_id,
+                generation=costed(revised.generation, current.model_id or default_model().model_id),
+            )
             span.set_attribute("revision.to_version", revised.version)
             try:
                 plans().create_version(revised, payload.expected_version)

@@ -316,7 +316,28 @@ Chromium). Evidence in `docs/slices/slice-05a-gateway-read-tools/implementation-
 - **Evidence:** `docs/slices/slice-05b-github-study-log/implementation-evidence.md`.
 - **Validation:** the owner validated 5b in the browser on 2026-11-22, in fake and in cloud
   mode.
-- **Next:** the Slice 5c learning brief and acceptance criteria review.
+
+### Slice 5c — model choice: validated by the owner on 2026-11-22
+
+- **Catalog:** `model_catalog.json` (7 models that passed `scripts/model_probe.py`: Haiku 4.5,
+  Nova 2 Lite, Mistral Large 3, Kimi K2.5, DeepSeek v3.2, Qwen3 235B, gpt-oss-120b). It feeds
+  both the API and Terraform (`models.tf`, 13 InvokeModel ARNs, plus `pricing:GetProducts`).
+- **`GET /models`:** sorted by estimated plan cost (8,000 input and 1,000 output tokens), from
+  live Price List prices (`PRICES_BACKEND=aws`, 24 h cache, last known prices) or the dated
+  snapshot offline.
+- **Plans:** `POST /plans` takes `model_id`; the plan stores it, and every agent for that plan
+  uses it (`AgentFactory`). Bedrock runs record `cost_micro_usd`.
+- **Verification:**
+  - least privilege 40/40;
+  - `./scripts/verify-slice-05c.sh` exit 0 (576 backend and 132 frontend tests at 100%, 17
+    Chromium);
+  - cloud: 7 of 7 agent plans, $0.0022 to $0.0233.
+- **Open issue:** the first plan of a fresh process sometimes waits 74 to 146 s outside the
+  planner. This is proposed for Slice 6.
+- **Evidence:** `docs/slices/slice-05c-model-choice/implementation-evidence.md`.
+- **Validation:** the owner validated 5c in cloud mode on 2026-11-22.
+- **Next:** the Slice 5d (goal-shaped plans) learning brief, updated for model choice, and the
+  acceptance criteria review.
 
 ## 7. Planned vertical-slice roadmap
 
@@ -335,7 +356,8 @@ pricing against AWS documentation in the learning brief, because these services 
 | 3c | The first agentic tool loop: tool use, loop limits, citations validated against retrieved chunks |
 | 4 | AgentCore Memory (short-term and long-term), decision-making with recorded progress |
 | 5 | AgentCore Gateway (tools as MCP), AgentCore Identity, human approval for external actions |
-| 5c, 5d | Structured output for curriculum generation, validated by code; per-plan topic snapshots; curated versus generated content |
+| 5c | Model choice: the Bedrock model catalog, inference profiles, tool-use capability, open-weight models, the AWS Price List API, IAM per model |
+| 5d, 5e | Bedrock structured outputs for the focus choice and curriculum generation, validated by code; per-plan topic snapshots; curated versus generated content |
 | 6 | Bedrock Guardrails, model evaluation, alerts and dashboards on the Slice 3 traces, cost attribution |
 | 7 | AgentCore Runtime deployment, environment separation |
 | 8 | Hosted frontend, authenticated access to the deployed agent |
@@ -535,22 +557,32 @@ The agent discovers and invokes approved tools through a narrow contract. Start 
 tool. Add an external write, such as a calendar event, only with explicit human approval,
 idempotency, least privilege, and an audit trail.
 
-### Slices 5c and 5d — dynamic subjects and goal-shaped plans (after 5b)
+### Slice 5c — model choice (inserted 2026-11-22)
+
+Owner decision (2026-11-22): before goal-shaped plans, add a model selector.
+- **Placement:** its own slice, 5c. Goal-shaped plans moved to 5d and any subject to 5e.
+- **Models:** a curated short list that includes open-weight models, each verified by a probe.
+- **Sorting:** most expensive first, using live prices from the AWS Price List API.
+
+Documents: `docs/slices/slice-05c-model-choice/` (drafts). The goal-shaped plans drafts are on
+hold in `docs/slices/slice-05d-goal-shaped-plans/`.
+
+### Slices 5d and 5e — goal-shaped plans and any subject (after 5c; renumbered from 5c and 5d)
 
 Owner decision (2026-11-22): make the subject and the goal shape the plan, after Slice 5b.
 - **Why:** the owner saw that a goal such as "Learning AgentCore Gateway" still produced the
   same five topics.
-- **Numbering:** the new slices are 5c and 5d, so the existing Slice 6–8 numbers, and references
-  such as "sign-in in Slice 8", stay valid.
+- **Numbering:** these were 5c and 5d; on 2026-11-22 they became 5d and 5e when model choice
+  was inserted as 5c. Slice 6–8 numbers stay valid.
 
-**5c "Goal-shaped plans":**
+**5d "Goal-shaped plans":**
 - Each plan stores its own topics: id, title, prerequisites and a focus topic.
 - Next-activity rules, revisions and the UI read the plan's topics, not `get_curriculum`.
 - The agent picks the curated topic that best matches the goal. Code then builds the path: that
   topic plus its prerequisites, in order.
 - Course material and citations work unchanged.
 
-**5d "Any subject":**
+**5e "Any subject":**
 - Admin-curated subjects are stored as data (the admin page), not in `curricula.py`.
 - A learner may also type a free-text subject. The agent proposes 3 to 8 topics with
   prerequisites, and code validates them: limits, unique ids, existing prerequisites, no

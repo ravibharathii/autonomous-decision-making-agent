@@ -167,3 +167,37 @@ def test_the_fake_chooser_is_the_default() -> None:
 def test_the_chooser_rejects_an_unknown_provider() -> None:
     with pytest.raises(ProviderConfigurationError):
         build_chooser({"MODEL_PROVIDER": "nope"})
+
+
+def test_on_bedrock_each_model_gets_its_own_agents_built_once() -> None:
+    from study_planner_api.providers import AgentFactory
+    from study_planner_api.strands_drafter import StrandsStudyLogDrafter
+
+    factory = AgentFactory({"MODEL_PROVIDER": "bedrock", "BEDROCK_REGION": "us-east-2"})
+
+    deepseek = factory.for_model("deepseek.v3.2")
+    qwen = factory.for_model("qwen.qwen3-235b-a22b-2507-v1:0")
+
+    assert factory.provider == "bedrock"
+    assert factory.for_model("deepseek.v3.2") is deepseek
+    assert isinstance(deepseek.explainer, StrandsPlanExplainer)
+    assert isinstance(deepseek.chooser, StrandsActivityChooser)
+    assert isinstance(deepseek.drafter, StrandsStudyLogDrafter)
+    assert deepseek.explainer.model_id == "deepseek.v3.2"
+    assert isinstance(qwen.explainer, StrandsPlanExplainer)
+    assert qwen.explainer.model.get_config()["model_id"] == "qwen.qwen3-235b-a22b-2507-v1:0"
+
+
+def test_fake_and_ollama_run_their_own_model_whatever_is_chosen() -> None:
+    from study_planner_api.providers import AgentFactory
+
+    fake = AgentFactory({})
+    ollama = AgentFactory({"MODEL_PROVIDER": "ollama", "OLLAMA_MODEL": "gemma4:latest"})
+    injected = FakePlanExplainer()
+
+    assert fake.for_model("deepseek.v3.2") is fake.for_model("openai.gpt-oss-120b-1:0")
+    assert isinstance(fake.for_model("x").chooser, FakeActivityChooser)
+    assert ollama.for_model("deepseek.v3.2").explainer.model_id == "gemma4:latest"
+    assert AgentFactory({}, explainer=injected).for_model("x").explainer is injected
+    with pytest.raises(ProviderConfigurationError):
+        AgentFactory({"MODEL_PROVIDER": "bedrock", "MODEL_MAX_TOKENS": "0"})

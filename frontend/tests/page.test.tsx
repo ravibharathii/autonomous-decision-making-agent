@@ -1,9 +1,12 @@
+import { StrictMode } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Page from "@/app/page";
 import * as api from "@/lib/api";
+
+import { models } from "./modelFixtures";
 
 
 vi.mock("@/lib/api", async () => {
@@ -20,7 +23,8 @@ vi.mock("@/lib/api", async () => {
     forgetMe: vi.fn(),
     revisePlan: vi.fn(),
     listVersions: vi.fn(),
-    getVersion: vi.fn()
+    getVersion: vi.fn(),
+    listModels: vi.fn()
   };
 });
 
@@ -138,6 +142,7 @@ beforeEach(() => {
   vi.mocked(api.revisePlan).mockReset();
   vi.mocked(api.listVersions).mockReset();
   vi.mocked(api.getVersion).mockReset();
+  vi.mocked(api.listModels).mockReset().mockResolvedValue(models);
 });
 
 describe("study planner page", () => {
@@ -161,7 +166,8 @@ describe("study planner page", () => {
       subject_id: "aws-bedrock-agentcore",
       goal: plan.goal,
       weekly_minutes: 300,
-      target_weeks: 8
+      target_weeks: 8,
+      model_id: "us.anthropic.claude-haiku-4-5-20251001-v1:0"
     });
     expect(localStorage.getItem("activePlanId")).toBe("plan-1");
   });
@@ -302,7 +308,7 @@ describe("study planner page", () => {
     render(<Page />);
 
     await waitFor(() => expect(api.listSubjects).toHaveBeenCalled());
-    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    expect(within(screen.getByLabelText("Subject")).queryAllByRole("option")).toHaveLength(0);
     expect(screen.getByRole("button", { name: "Create study plan" })).toBeDisabled();
   });
 
@@ -1008,4 +1014,71 @@ describe("study planner page", () => {
     expect(within(updates).getByText("Not a URL")).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Recent AWS updates for Strands Fundamentals" })).toBeNull();
   });
+
+  it("creates the plan on the chosen model and names it with its cost", async () => {
+    vi.mocked(api.createPlan).mockResolvedValue({
+      ...plan,
+      model_id: "deepseek.v3.2",
+      generation: {
+        source: "agent",
+        provider: "bedrock",
+        model_id: "deepseek.v3.2",
+        prompt_version: "plan_explainer_v5",
+        latency_ms: 900,
+        input_tokens: 7700,
+        output_tokens: 1000,
+        fallback_reason: null,
+        searches: 2,
+        model_turns: 3,
+        cost_usd: 0.006624,
+        price_as_of: "2026-11-22"
+      }
+    });
+    const user = userEvent.setup();
+    render(<Page />);
+    await screen.findByRole("option", { name: /DeepSeek v3.2/ });
+
+    await user.selectOptions(screen.getByLabelText("Model"), "deepseek.v3.2");
+    await user.click(screen.getByRole("button", { name: "Create study plan" }));
+
+    expect(api.createPlan).toHaveBeenCalledWith(expect.objectContaining({ model_id: "deepseek.v3.2" }));
+    expect(await screen.findByText("Model: DeepSeek v3.2 (open weights) · $0.0066")).toBeVisible();
+  });
+
+  it("sends no model when the models could not be loaded", async () => {
+    vi.mocked(api.listModels).mockReset().mockReturnValue(new Promise(() => undefined));
+    vi.mocked(api.createPlan).mockResolvedValue(plan);
+    const user = userEvent.setup();
+    render(<Page />);
+    await screen.findByRole("option", { name: "AWS Bedrock AgentCore" });
+
+    await user.click(screen.getByRole("button", { name: "Create study plan" }));
+
+    expect(api.createPlan).toHaveBeenCalledWith(expect.not.objectContaining({ model_id: expect.anything() }));
+  });
+
+  it("keeps the learner's choice when the models load a second time (StrictMode)", async () => {
+    let second: (list: api.ModelList) => void = () => undefined;
+    vi.mocked(api.listModels)
+      .mockReset()
+      .mockResolvedValueOnce(models)
+      .mockReturnValueOnce(new Promise((resolve) => (second = resolve)));
+    vi.mocked(api.createPlan).mockResolvedValue(plan);
+    const user = userEvent.setup();
+    render(
+      <StrictMode>
+        <Page />
+      </StrictMode>
+    );
+    await screen.findByRole("option", { name: /DeepSeek v3.2/ });
+    await user.selectOptions(screen.getByLabelText("Model"), "deepseek.v3.2");
+
+    second(models);
+    await user.click(screen.getByRole("button", { name: "Create study plan" }));
+
+    expect(api.listModels).toHaveBeenCalledTimes(2);
+    expect(api.createPlan).toHaveBeenCalledWith(expect.objectContaining({ model_id: "deepseek.v3.2" }));
+  });
+
 });
+

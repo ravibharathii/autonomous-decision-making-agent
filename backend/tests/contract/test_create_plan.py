@@ -80,11 +80,14 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
             "fallback_reason": None,
             "searches": 1,
             "model_turns": None,
+            "cost_usd": None,  # Slice 5c: only runs on Bedrock are priced
+            "price_as_of": None,
         },
         "created_at": body["created_at"],
         "latest_version": 1,
         "reason": None,
         "what_changed": None,
+        "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",  # Slice 5c: the default
     }
 
 
