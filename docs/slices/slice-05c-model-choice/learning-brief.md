@@ -180,7 +180,7 @@ sequenceDiagram
             C-->>API: last known prices, labelled as of a date (or none)
         end
     end
-    API-->>UI: models sorted by estimated plan cost, highest first; unknown prices last
+    API-->>UI: models sorted by estimated plan cost, highest first, unknown prices last
 ```
 
 ### 4.2 `POST /plans` with a model

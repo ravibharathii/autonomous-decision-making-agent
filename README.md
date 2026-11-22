@@ -253,6 +253,24 @@ K2.5, DeepSeek v3.2, Mistral Large 3, Qwen3 235B, gpt-oss-120b).
 - **IAM:** the app role may invoke exactly these models, read from the same
   `model_catalog.json` the API uses.
 
+## Slice 5d: plans shaped by the goal
+
+```bash
+./scripts/run-app.sh --cloud            # the plan's model picks the focus topic
+./scripts/cloud-goal-check.sh           # 11 goal-shaped plans across 4 models, about $0.10
+./scripts/verify-slice-05d.sh           # every offline gate
+```
+
+The AWS curriculum now branches: Memory, Gateway, Identity and Observability. For each goal, the
+plan's model picks one curated focus topic, and code builds the path: that topic plus its
+prerequisites. So "Learn AgentCore Gateway" gets 5 topics and "Remember user preferences" 4.
+- **How the focus is picked:** with **Bedrock structured outputs** (Converse `outputConfig`,
+  an `enum` of topic IDs). Nova 2 Lite and gpt-oss-120b don't support it, so they use Strands
+  structured output instead.
+- **Snapshots:** each plan version stores its own topics.
+- **Revisions:** a revision with a new goal moves the path, and shows the topics added and
+  removed.
+
 ## Working agreement
 
 Each slice is a fully working vertical capability. We validate it before beginning the next slice.

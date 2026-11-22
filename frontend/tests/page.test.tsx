@@ -1080,5 +1080,48 @@ describe("study planner page", () => {
     expect(api.createPlan).toHaveBeenCalledWith(expect.objectContaining({ model_id: "deepseek.v3.2" }));
   });
 
+
+  it("shows the goal's focus, the plan's own titles and the topics a new goal moved", async () => {
+    localStorage.setItem("activePlanId", plan.plan_id);
+    vi.mocked(api.getPlan).mockResolvedValue({
+      ...plan,
+      version: 2,
+      latest_version: 2,
+      activities: [
+        { ...plan.activities[0] },
+        { sequence: 2, topic_id: "agentcore-memory", explanation: null, suggested_minutes: null, citations: [], updates: [], progress_status: "not_started" }
+      ],
+      topics: [
+        { topic_id: "agent-fundamentals", title: "Agent Fundamentals", prerequisites: [] },
+        { topic_id: "agentcore-memory", title: "AgentCore Memory", prerequisites: ["agent-fundamentals"] }
+      ],
+      focus: {
+        topic_id: "agentcore-memory",
+        title: "AgentCore Memory",
+        reason: "Your goal is about remembering preferences.",
+        source: "agent",
+        method: "native",
+        fallback_reason: null,
+        provider: "bedrock",
+        model_id: "deepseek.v3.2"
+      },
+      subject_topic_count: 9,
+      reason: null,
+      what_changed: {
+        constraints: [{ field: "goal", before: "Gateway", after: "Memory" }],
+        topics: [],
+        frozen_topics: ["agent-fundamentals"],
+        topics_added: ["agentcore-memory"],
+        topics_removed: ["agentcore-gateway"]
+      }
+    });
+    render(<Page />);
+
+    expect(await screen.findByText("Focus: AgentCore Memory")).toBeVisible();
+    expect(screen.getByText("2 of 9 topics in AWS Bedrock AgentCore")).toBeVisible();
+    expect(screen.getByLabelText("Progress for AgentCore Memory")).toBeVisible();
+    expect(screen.getByText("Added to your path: AgentCore Memory")).toBeVisible();
+    expect(screen.getByText("Removed from your path: Agentcore Gateway")).toBeVisible();
+  });
 });
 

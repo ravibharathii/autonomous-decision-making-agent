@@ -50,6 +50,7 @@ class CatalogModel:
     provider: str
     open_weights: bool
     default: bool
+    native_structured_output: bool  # Bedrock outputConfig works (probe, Slice 5d)
     foundation_model: str
     regions: tuple[str, ...]
     price: PriceFilter
@@ -83,6 +84,7 @@ def _load() -> tuple[dict[str, Any], tuple[CatalogModel, ...]]:
             provider=item["provider"],
             open_weights=item["open_weights"],
             default=item["default"],
+            native_structured_output=item["native_structured_output"],
             foundation_model=item["foundation_model"],
             regions=tuple(item["regions"]),
             price=PriceFilter(**item["price"]),

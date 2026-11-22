@@ -8,12 +8,14 @@ from opentelemetry import trace
 from study_planner_api.domain import (
     ConstraintChange,
     Curriculum,
+    FocusMetadata,
     PlanActivity,
     StudyPlan,
     TopicMinutesChange,
     WhatChanged,
 )
 from study_planner_api.explainer import PlanExplainer, Searcher, ToolGateway, explain_plan
+from study_planner_api.planner import path_topic_ids, plan_topics, topics_of
 
 MAX_VERSIONS = 20  # keeps a plan's partition small: about 7 items per version
 REASON_MAX_LENGTH = 280
@@ -51,6 +53,7 @@ def changed_constraints(plan: StudyPlan, changes: RevisionChanges) -> tuple[Cons
 
 def _diff(previous: StudyPlan, revised: StudyPlan, frozen: tuple[str, ...]) -> WhatChanged:
     before = {activity.topic_id: activity.suggested_minutes for activity in previous.activities}
+    after = {activity.topic_id for activity in revised.activities}
     return WhatChanged(
         constraints=changed_constraints(
             previous,
@@ -63,6 +66,8 @@ def _diff(previous: StudyPlan, revised: StudyPlan, frozen: tuple[str, ...]) -> W
             and (minutes := activity.suggested_minutes) != before.get(activity.topic_id)
         ),
         frozen_topics=frozen,
+        topics_added=tuple(a.topic_id for a in revised.activities if a.topic_id not in before),
+        topics_removed=tuple(a.topic_id for a in previous.activities if a.topic_id not in after),
     )
 
 
@@ -76,15 +81,32 @@ def revise_plan(
     correlation_id: str,
     now: str,
     tools: ToolGateway | None = None,
+    focus: FocusMetadata | None = None,
 ) -> StudyPlan:
-    """Return version current.version + 1. The caller stores it; current is never changed."""
+    """Return version current.version + 1. The caller stores it; current is never changed.
+
+    With a new focus (Slice 5d: the goal changed), the path becomes the new focus's path plus
+    every done topic; topics not done and off the new path are dropped.
+    """
     done = {progress.topic_id for progress in current.progress if progress.status == "done"}
+    current_ids = [a.topic_id for a in current.activities]
+    topic_ids = current_ids
+    if focus is not None:
+        new_path = set(path_topic_ids(curriculum, focus.topic_id))
+        wanted = new_path | (done & set(current_ids))
+        order = path_topic_ids(curriculum, "whole_subject")
+        topic_ids = [t for t in order if t in wanted] + [
+            t for t in current_ids if t in wanted and t not in order
+        ]
+    sequence = {topic_id: index for index, topic_id in enumerate(topic_ids, start=1)}
     with tracer.start_as_current_span("plan.freeze") as span:
-        frozen = tuple(a for a in current.activities if a.topic_id in done)
-        remaining = tuple(
-            PlanActivity(sequence=a.sequence, topic_id=a.topic_id)
+        frozen = tuple(
+            replace(a, sequence=sequence[a.topic_id])
             for a in current.activities
-            if a.topic_id not in done
+            if a.topic_id in done and a.topic_id in sequence
+        )
+        remaining = tuple(
+            PlanActivity(sequence=sequence[t], topic_id=t) for t in topic_ids if t not in done
         )
         span.set_attribute("plan.frozen_topic_ids", [a.topic_id for a in frozen])
         span.set_attribute("plan.remaining_topics", len(remaining))
@@ -98,6 +120,12 @@ def revise_plan(
         goal=changes.goal or current.goal,
         activities=remaining,
         generation=None,
+        topics=(
+            plan_topics(curriculum, topic_ids)
+            if focus is not None
+            else topics_of(current, curriculum)
+        ),
+        focus=focus or current.focus,
     )
     explained = explain_plan(
         constrained, curriculum, explainer, timeout_seconds, material, changes.reason, tools

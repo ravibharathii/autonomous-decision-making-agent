@@ -1,6 +1,9 @@
 {
   "region": "us-east-2",
-  "plan_tokens": {"input": 8000, "output": 1000},
+  "plan_tokens": {
+    "input": 8000,
+    "output": 1000
+  },
   "models": [
     {
       "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
@@ -8,11 +11,19 @@
       "provider": "Anthropic",
       "open_weights": false,
       "default": true,
+      "native_structured_output": true,
       "foundation_model": "anthropic.claude-haiku-4-5-20251001-v1:0",
-      "regions": ["us-east-1", "us-east-2", "us-west-2"],
-      "price": {"service_code": "AmazonBedrockFoundationModels", "model": "Claude Haiku 4.5",
-                "input_usagetype": "USE2-MP:USE2_InputTokenCount-Units",
-                "output_usagetype": "USE2-MP:USE2_OutputTokenCount-Units"}
+      "regions": [
+        "us-east-1",
+        "us-east-2",
+        "us-west-2"
+      ],
+      "price": {
+        "service_code": "AmazonBedrockFoundationModels",
+        "model": "Claude Haiku 4.5",
+        "input_usagetype": "USE2-MP:USE2_InputTokenCount-Units",
+        "output_usagetype": "USE2-MP:USE2_OutputTokenCount-Units"
+      }
     },
     {
       "model_id": "us.amazon.nova-2-lite-v1:0",
@@ -20,11 +31,19 @@
       "provider": "Amazon",
       "open_weights": false,
       "default": false,
+      "native_structured_output": false,
       "foundation_model": "amazon.nova-2-lite-v1:0",
-      "regions": ["us-east-1", "us-east-2", "us-west-2"],
-      "price": {"service_code": "AmazonBedrock", "model": "Nova 2.0 Lite",
-                "input_usagetype": "USE2-Nova2.0Lite-input-tokens",
-                "output_usagetype": "USE2-Nova2.0Lite-output-tokens"}
+      "regions": [
+        "us-east-1",
+        "us-east-2",
+        "us-west-2"
+      ],
+      "price": {
+        "service_code": "AmazonBedrock",
+        "model": "Nova 2.0 Lite",
+        "input_usagetype": "USE2-Nova2.0Lite-input-tokens",
+        "output_usagetype": "USE2-Nova2.0Lite-output-tokens"
+      }
     },
     {
       "model_id": "mistral.mistral-large-3-675b-instruct",
@@ -32,11 +51,17 @@
       "provider": "Mistral AI",
       "open_weights": true,
       "default": false,
+      "native_structured_output": true,
       "foundation_model": "mistral.mistral-large-3-675b-instruct",
-      "regions": ["us-east-2"],
-      "price": {"service_code": "AmazonBedrock", "model": "Mistral Large 3",
-                "input_usagetype": "USE2-Mistral-Large-3-675b-Instruct-input-tokens",
-                "output_usagetype": "USE2-Mistral-Large-3-675b-Instruct-output-tokens"}
+      "regions": [
+        "us-east-2"
+      ],
+      "price": {
+        "service_code": "AmazonBedrock",
+        "model": "Mistral Large 3",
+        "input_usagetype": "USE2-Mistral-Large-3-675b-Instruct-input-tokens",
+        "output_usagetype": "USE2-Mistral-Large-3-675b-Instruct-output-tokens"
+      }
     },
     {
       "model_id": "moonshotai.kimi-k2.5",
@@ -44,11 +69,17 @@
       "provider": "Moonshot AI",
       "open_weights": true,
       "default": false,
+      "native_structured_output": true,
       "foundation_model": "moonshotai.kimi-k2.5",
-      "regions": ["us-east-2"],
-      "price": {"service_code": "AmazonBedrock", "model": "Kimi K2.5",
-                "input_usagetype": "USE2-moonshotai.kimi-k2.5-input-tokens",
-                "output_usagetype": "USE2-moonshotai.kimi-k2.5-output-tokens"}
+      "regions": [
+        "us-east-2"
+      ],
+      "price": {
+        "service_code": "AmazonBedrock",
+        "model": "Kimi K2.5",
+        "input_usagetype": "USE2-moonshotai.kimi-k2.5-input-tokens",
+        "output_usagetype": "USE2-moonshotai.kimi-k2.5-output-tokens"
+      }
     },
     {
       "model_id": "deepseek.v3.2",
@@ -56,11 +87,17 @@
       "provider": "DeepSeek",
       "open_weights": true,
       "default": false,
+      "native_structured_output": true,
       "foundation_model": "deepseek.v3.2",
-      "regions": ["us-east-2"],
-      "price": {"service_code": "AmazonBedrock", "model": "DeepSeek v3.2",
-                "input_usagetype": "USE2-deepseek.v3.2-input-tokens",
-                "output_usagetype": "USE2-deepseek.v3.2-output-tokens"}
+      "regions": [
+        "us-east-2"
+      ],
+      "price": {
+        "service_code": "AmazonBedrock",
+        "model": "DeepSeek v3.2",
+        "input_usagetype": "USE2-deepseek.v3.2-input-tokens",
+        "output_usagetype": "USE2-deepseek.v3.2-output-tokens"
+      }
     },
     {
       "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
@@ -68,11 +105,17 @@
       "provider": "Qwen",
       "open_weights": true,
       "default": false,
+      "native_structured_output": true,
       "foundation_model": "qwen.qwen3-235b-a22b-2507-v1:0",
-      "regions": ["us-east-2"],
-      "price": {"service_code": "AmazonBedrock", "model": "Qwen3 235B A22B 2507",
-                "input_usagetype": "USE2-Qwen3-235B-A22B-input-tokens",
-                "output_usagetype": "USE2-Qwen3-235B-A22B-output-tokens"}
+      "regions": [
+        "us-east-2"
+      ],
+      "price": {
+        "service_code": "AmazonBedrock",
+        "model": "Qwen3 235B A22B 2507",
+        "input_usagetype": "USE2-Qwen3-235B-A22B-input-tokens",
+        "output_usagetype": "USE2-Qwen3-235B-A22B-output-tokens"
+      }
     },
     {
       "model_id": "openai.gpt-oss-120b-1:0",
@@ -80,11 +123,18 @@
       "provider": "OpenAI",
       "open_weights": true,
       "default": false,
+      "native_structured_output": false,
       "foundation_model": "openai.gpt-oss-120b-1:0",
-      "regions": ["us-east-2"],
-      "price": {"service_code": "AmazonBedrock", "model": "gpt-oss-120b",
-                "input_usagetype": "USE2-gpt-oss-120b-input-tokens",
-                "output_usagetype": "USE2-gpt-oss-120b-output-tokens"}
+      "regions": [
+        "us-east-2"
+      ],
+      "price": {
+        "service_code": "AmazonBedrock",
+        "model": "gpt-oss-120b",
+        "input_usagetype": "USE2-gpt-oss-120b-input-tokens",
+        "output_usagetype": "USE2-gpt-oss-120b-output-tokens"
+      }
     }
-  ]
+  ],
+  "probe": "Every model passed Converse tool use and Strands structured output (scripts/model_probe.py, 2026-11-22); native_structured_output is from model_probe.py --native (Slice 5d)."
 }

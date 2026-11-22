@@ -105,7 +105,7 @@ def test_a_plan_runs_on_the_chosen_model_and_shows_its_cost(
     assert response.status_code == 201
     plan = response.json()
     assert plan["model_id"] == "deepseek.v3.2"
-    assert agents.asked == ["deepseek.v3.2"]
+    assert set(agents.asked) == {"deepseek.v3.2"}  # focus picker and explainer (Slice 5d)
     assert plan["generation"]["cost_usd"] == 0.006624  # 7,700 x 0.62 + 1,000 x 1.85
     assert plan["generation"]["price_as_of"] == "2026-11-22"
     assert client.get(f"/plans/{plan['plan_id']}").json()["model_id"] == "deepseek.v3.2"
@@ -117,7 +117,7 @@ def test_the_default_model_and_an_unknown_model(client: TestClient, agents: Reco
 
     assert default.json()["model_id"] == HAIKU
     assert unknown.status_code == 422
-    assert agents.asked == [HAIKU]
+    assert set(agents.asked) == {HAIKU}
 
 
 def test_every_later_agent_call_uses_the_plan_s_model(
@@ -132,7 +132,8 @@ def test_every_later_agent_call_uses_the_plan_s_model(
     )
     client.post(f"/plans/{plan_id}/study-logs", json={})
 
-    assert agents.asked == ["qwen.qwen3-235b-a22b-2507-v1:0"] * 4
+    assert set(agents.asked) == {"qwen.qwen3-235b-a22b-2507-v1:0"}
+    assert len(agents.asked) == 5  # focus + plan, next activity, revision, study log
     assert revised.json()["model_id"] == "qwen.qwen3-235b-a22b-2507-v1:0"
     assert revised.json()["generation"]["cost_usd"] is not None
 
@@ -149,7 +150,7 @@ def test_a_plan_from_before_model_choice_runs_on_the_default(
 
     client.post(f"/plans/{plan_id}/next-activity")
 
-    assert agents.asked == [HAIKU]
+    assert set(agents.asked) == {HAIKU}
     assert client.get(f"/plans/{plan_id}").json()["model_id"] is None
 
 

@@ -36,7 +36,9 @@ def plan_for(
     curriculum: Curriculum = AWS_BEDROCK_AGENTCORE, weekly_minutes: int = 120, **statuses: str
 ) -> StudyPlan:
     request = PlanRequest(curriculum.subject_id, "Ship an agent", weekly_minutes, 4)
-    plan = create_plan(request, curriculum, "plan-1", "correlation-1")
+    # AWS: the original five-topic chain (Slice 5d: the whole subject now has nine topics).
+    focus = "agentcore-runtime" if curriculum is AWS_BEDROCK_AGENTCORE else "whole_subject"
+    plan = create_plan(request, curriculum, "plan-1", "correlation-1", focus_topic_id=focus)
     progress = tuple(
         TopicProgress(topic.replace("_", "-"), status, "2026-11-21T00:00:00.000Z")
         for topic, status in statuses.items()

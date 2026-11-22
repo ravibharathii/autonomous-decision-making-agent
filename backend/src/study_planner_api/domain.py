@@ -13,6 +13,36 @@ class Topic:
 
     topic_id: str
     prerequisites: tuple[str, ...] = ()
+    title: str = ""  # display title (Slice 5d); empty means "derive it from the ID"
+
+    @property
+    def label(self) -> str:
+        return self.title or " ".join(word.capitalize() for word in self.topic_id.split("-"))
+
+
+@dataclass(frozen=True)
+class PlanTopic:
+    """A topic as a plan version stored it (Slice 5d): curriculum changes never alter it."""
+
+    topic_id: str
+    title: str
+    prerequisites: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class FocusMetadata:
+    """Which curated topic the goal picked, how, and at what cost (Slice 5d)."""
+
+    topic_id: str  # a topic ID, or "whole_subject"
+    reason: str
+    source: str  # agent | fallback | keyword
+    method: str  # native | strands | keyword | none
+    provider: str
+    model_id: str
+    latency_ms: int
+    fallback_reason: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 @dataclass(frozen=True)
@@ -122,6 +152,8 @@ class WhatChanged:
     constraints: tuple[ConstraintChange, ...]
     topics: tuple[TopicMinutesChange, ...]
     frozen_topics: tuple[str, ...]
+    topics_added: tuple[str, ...] = ()  # Slice 5d: a revision with a new goal can change the path
+    topics_removed: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -145,6 +177,8 @@ class StudyPlan:
     what_changed: WhatChanged | None = None
     latest_version: int | None = None  # set when read from storage; None means this version
     model_id: str | None = None  # the catalog model the learner chose (Slice 5c); None before
+    topics: tuple[PlanTopic, ...] = ()  # the version's own topics (Slice 5d); () before
+    focus: FocusMetadata | None = None
 
 
 @dataclass(frozen=True)

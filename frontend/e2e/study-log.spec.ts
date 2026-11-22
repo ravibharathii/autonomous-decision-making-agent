@@ -18,7 +18,7 @@ async function draft(page: Page, note: string) {
 }
 
 test("a learner reads the exact draft, approves it, and gets the issue", async ({ page }) => {
-  await createPlan(page, "Post my progress");
+  await createPlan(page, "Post my progress on AgentCore Runtime");
   await page.getByLabel("Progress for Agent Fundamentals").selectOption("done");
   await expect(page.getByText("1 of 5 topics done")).toBeVisible();
 

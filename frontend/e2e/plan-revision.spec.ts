@@ -16,7 +16,7 @@ async function revise(page: Page, minutes: string, reason: string) {
 
 test("a learner revises a plan, sees what changed, and browses the history", async ({ page }) => {
   await page.goto("/");
-  await createPlan(page, "Learn plan revisions");
+  await createPlan(page, "Learn plan revisions on AgentCore Runtime");
   await page.getByLabel("Progress for Agent Fundamentals").selectOption("done");
   await expect(page.getByText("1 of 5 topics done")).toBeVisible();
 

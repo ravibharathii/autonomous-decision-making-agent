@@ -14,7 +14,7 @@ from tests.doubles import LEARNER_HEADERS, LEARNER_ID, FakePlanRepository, mater
 
 REQUEST = {
     "subject_id": "aws-bedrock-agentcore",
-    "goal": "Deploy a working AgentCore agent",
+    "goal": "Deploy a working agent on AgentCore Runtime",  # Slice 5d: the five-topic path
     "weekly_minutes": 300,
     "target_weeks": 8,
 }

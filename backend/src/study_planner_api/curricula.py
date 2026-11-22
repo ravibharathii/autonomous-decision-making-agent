@@ -11,11 +11,16 @@ AWS_BEDROCK_AGENTCORE = Curriculum(
     subject_id="aws-bedrock-agentcore",
     display_name="AWS Bedrock AgentCore",
     topics=(
-        Topic("agent-fundamentals"),
-        Topic("strands-fundamentals", prerequisites=("agent-fundamentals",)),
-        Topic("bedrock-models", prerequisites=("strands-fundamentals",)),
-        Topic("tools-and-mcp", prerequisites=("bedrock-models",)),
-        Topic("agentcore-runtime", prerequisites=("tools-and-mcp",)),
+        Topic("agent-fundamentals", title="Agent Fundamentals"),
+        Topic("strands-fundamentals", ("agent-fundamentals",), "Strands Fundamentals"),
+        Topic("bedrock-models", ("strands-fundamentals",), "Bedrock Models"),
+        Topic("tools-and-mcp", ("bedrock-models",), "Tools and MCP"),
+        Topic("agentcore-runtime", ("tools-and-mcp",), "AgentCore Runtime"),
+        # Slice 5d: branches, so a goal can choose a path. The first five are unchanged.
+        Topic("agentcore-memory", ("bedrock-models",), "AgentCore Memory"),
+        Topic("agentcore-gateway", ("tools-and-mcp",), "AgentCore Gateway"),
+        Topic("agentcore-identity", ("agentcore-gateway",), "AgentCore Identity"),
+        Topic("agentcore-observability", ("agentcore-runtime",), "AgentCore Observability"),
     ),
 )
 
@@ -24,14 +29,15 @@ AZURE_AI_FOUNDRY = Curriculum(
     subject_id="azure-ai-foundry",
     display_name="Azure AI Foundry",
     topics=(
-        Topic("agent-fundamentals"),
-        Topic("foundry-projects", prerequisites=("agent-fundamentals",)),
-        Topic("azure-openai-models", prerequisites=("foundry-projects",)),
-        Topic("foundry-agent-service", prerequisites=("foundry-projects",)),
-        Topic("tools-and-connectors", prerequisites=("foundry-agent-service",)),
+        Topic("agent-fundamentals", title="Agent Fundamentals"),
+        Topic("foundry-projects", ("agent-fundamentals",), "Foundry Projects"),
+        Topic("azure-openai-models", ("foundry-projects",), "Azure OpenAI Models"),
+        Topic("foundry-agent-service", ("foundry-projects",), "Foundry Agent Service"),
+        Topic("tools-and-connectors", ("foundry-agent-service",), "Tools and Connectors"),
         Topic(
             "evaluation-and-tracing",
-            prerequisites=("azure-openai-models", "foundry-agent-service"),
+            ("azure-openai-models", "foundry-agent-service"),
+            "Evaluation and Tracing",
         ),
     ),
 )

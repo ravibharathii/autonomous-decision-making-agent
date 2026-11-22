@@ -39,7 +39,7 @@ sequenceDiagram
     else Unsafe text, schema, turn limit, model error or timeout
         SVC->>SVC: template, with the fallback reason
     end
-    SVC->>DB: TransactWriteItems: owner check, LOG item, EVENT#001 drafted
+    SVC->>DB: TransactWriteItems: owner check, LOG item, first EVENT item (drafted)
     API-->>L: 201 repository, title, exact body, content_sha256, expires_at
 ```
 
@@ -88,7 +88,7 @@ sequenceDiagram
     GW->>GH: POST /repos/ravibharathii/study-log-sandbox/issues, Authorization Bearer
     alt 201
         GH-->>GW: the issue
-        SVC->>DB: sending to sent, issue #2 and its URL, event sent
+        SVC->>DB: sending to sent, issue number 2 and its URL, event sent
         API-->>L: 200 sent with the link (2 s in total)
     else 401, 403, 404, 422 or 429 (DEBUG error carries "status: NNN")
         SVC->>DB: sending to failed, with the reason and whether it is retryable

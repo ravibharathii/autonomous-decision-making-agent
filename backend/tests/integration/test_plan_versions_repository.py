@@ -74,6 +74,7 @@ def stored_plan(repository: DynamoDBPlanRepository, learner_id: str = "learner-1
         AWS_BEDROCK_AGENTCORE,
         str(uuid4()),
         "correlation-1",
+        focus_topic_id="agentcore-runtime",  # Slice 5d: the original five-topic path
     )
     plan = explain_plan(plan, AWS_BEDROCK_AGENTCORE, FakePlanExplainer(), 5, material_service())
     plan = replace(plan, learner_id=learner_id, created_at=CREATED)

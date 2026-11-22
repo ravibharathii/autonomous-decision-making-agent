@@ -201,3 +201,48 @@ def test_fake_and_ollama_run_their_own_model_whatever_is_chosen() -> None:
     assert AgentFactory({}, explainer=injected).for_model("x").explainer is injected
     with pytest.raises(ProviderConfigurationError):
         AgentFactory({"MODEL_PROVIDER": "bedrock", "MODEL_MAX_TOKENS": "0"})
+
+
+def test_the_focus_picker_follows_each_model_s_structured_output_support() -> None:
+    from study_planner_api.focus import ConverseFocusPicker, KeywordFocusPicker, StrandsFocusPicker
+    from study_planner_api.providers import AgentFactory
+
+    bedrock = AgentFactory({"MODEL_PROVIDER": "bedrock", "BEDROCK_REGION": "us-east-2"})
+
+    native = bedrock.for_model("deepseek.v3.2").focus
+    strands = bedrock.for_model("us.amazon.nova-2-lite-v1:0").focus
+    unlisted = bedrock.for_model("some.unlisted-model").focus
+
+    assert isinstance(native, ConverseFocusPicker) and native.model_id == "deepseek.v3.2"
+    assert isinstance(strands, StrandsFocusPicker)
+    assert strands.model_id == "us.amazon.nova-2-lite-v1:0"
+    assert isinstance(unlisted, StrandsFocusPicker)
+    assert isinstance(AgentFactory({}).for_model("x").focus, KeywordFocusPicker)
+    assert isinstance(
+        AgentFactory({"MODEL_PROVIDER": "ollama", "OLLAMA_MODEL": "m"}).for_model("x").focus,
+        KeywordFocusPicker,
+    )
+
+
+def test_the_catalog_records_native_structured_output_from_the_probe() -> None:
+    from study_planner_api.model_catalog import CATALOG
+
+    native = {model.label for model in CATALOG if model.native_structured_output}
+
+    assert native == {
+        "Claude Haiku 4.5",
+        "Mistral Large 3",
+        "Kimi K2.5",
+        "DeepSeek v3.2",
+        "Qwen3 235B",
+    }
+
+
+def test_one_runtime_client_per_region_for_direct_converse_calls() -> None:
+    from study_planner_api.providers import _runtime_client
+
+    first = _runtime_client("us-east-2")
+
+    assert _runtime_client("us-east-2") is first
+    assert _runtime_client("us-west-2") is not first
+    assert first.meta.config.read_timeout == 30

@@ -28,7 +28,7 @@ sequenceDiagram
             C->>C: keep the last prices and their date, or none
         end
     end
-    API-->>UI: 7 models sorted by estimated plan cost, highest first; prices_as_of; runs_on
+    API-->>UI: 7 models sorted by estimated plan cost, highest first, prices_as_of, runs_on
     Note over UI: The dropdown shows label · provider · open weights · ≈ $ per plan
 ```
 
@@ -79,7 +79,7 @@ sequenceDiagram
     API->>DB: get the plan (META.model_id)
     API->>AF: for_model(plan.model_id, or the default for plans before 5c)
     AF-->>API: the same model's chooser, explainer or drafter
-    Note over API: Revisions are priced like plans; next activity and drafts are not priced in 5c
+    Note over API: Revisions are priced like plans, next activity and drafts are not priced in 5c
 ```
 
 ## 2. Features and how they behaved

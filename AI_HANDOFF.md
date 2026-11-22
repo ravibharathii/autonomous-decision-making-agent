@@ -336,8 +336,33 @@ Chromium). Evidence in `docs/slices/slice-05a-gateway-read-tools/implementation-
   planner. This is proposed for Slice 6.
 - **Evidence:** `docs/slices/slice-05c-model-choice/implementation-evidence.md`.
 - **Validation:** the owner validated 5c in cloud mode on 2026-11-22.
-- **Next:** the Slice 5d (goal-shaped plans) learning brief, updated for model choice, and the
-  acceptance criteria review.
+
+### Slice 5d — goal-shaped plans: validated by the owner on 2026-11-22
+
+- **Curriculum:** the AWS curriculum branches (`agentcore-memory`, `-gateway`, `-identity`,
+  `-observability`; the first five are unchanged), and every topic has a title.
+- **Focus:** `focus.py` picks one focus with the plan's model:
+  - native Bedrock structured outputs (`outputConfig` `json_schema`, an enum of topic IDs) for
+    models with `native_structured_output` in the catalog;
+  - Strands structured output for Nova 2 Lite and gpt-oss-120b;
+  - a keyword match in `--fake` and `--local`.
+
+  It has a 15 s timeout and checks in code; any failure falls back to the whole subject,
+  labelled.
+- **Path:** `path_topic_ids` builds focus plus prerequisites. Each version stores `topics` and
+  `focus`.
+- **Rules and revisions:** next activity and study logs read the snapshot. A revision with a new
+  goal re-picks: done topics are frozen and `topics_added` and `topics_removed` are recorded.
+- **Course material:** three new curated documents are ingested.
+- **Verification:**
+  - `./scripts/verify-slice-05d.sh` exit 0 (623 backend and 140 frontend tests at 100%, 18
+    Chromium);
+  - cloud: 11 of 11 focus picks valid.
+- **Open item for Slice 6:** 9-topic whole-subject plans hit the 3c explainer limits
+  (`turn_limit`). The limits are unchanged; the owner has not decided.
+- **Evidence:** `docs/slices/slice-05d-goal-shaped-plans/implementation-evidence.md`.
+- **Validation:** the owner validated 5d in cloud mode on 2026-11-22.
+- **Next:** the Slice 5e (any subject) learning brief and acceptance criteria review.
 
 ## 7. Planned vertical-slice roadmap
 

@@ -13,6 +13,8 @@ import {
 } from "@/lib/api";
 import { topicLabel } from "@/lib/labels";
 
+import { topicTitle } from "./focus";
+
 const CONSTRAINT_LABELS: Record<ConstraintChange["field"], string> = {
   weekly_minutes: "Minutes per week",
   target_weeks: "Target weeks",
@@ -173,6 +175,16 @@ export function WhatChangedPanel({ plan }: { plan: Plan }) {
           </li>
         ))}
       </ul>
+      {changed.topics_added?.length ? (
+        <p className="note">
+          Added to your path: {changed.topics_added.map((id) => topicTitle(plan, id)).join(", ")}
+        </p>
+      ) : null}
+      {changed.topics_removed?.length ? (
+        <p className="note">
+          Removed from your path: {changed.topics_removed.map(topicLabel).join(", ")}
+        </p>
+      ) : null}
       {changed.frozen_topics.length > 0 ? (
         <p className="note">Kept as done: {changed.frozen_topics.map(topicLabel).join(", ")}</p>
       ) : null}

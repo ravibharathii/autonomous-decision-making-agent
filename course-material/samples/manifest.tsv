@@ -7,3 +7,6 @@ aws-bedrock-agentcore	strands-agents.md	Strands Agents	https://strandsagents.com
 azure-ai-foundry	foundry-overview.md	Azure AI Foundry overview	https://learn.microsoft.com/en-us/azure/ai-foundry/what-is-azure-ai-foundry	2026-11
 azure-ai-foundry	foundry-agent-service.md	Foundry Agent Service	https://learn.microsoft.com/en-us/azure/ai-foundry/agents/overview	2026-11
 azure-ai-foundry	foundry-observability.md	Observability in Azure AI Foundry	https://learn.microsoft.com/en-us/azure/ai-foundry/concepts/observability	2026-11
+aws-bedrock-agentcore	agentcore-memory.md	AgentCore Memory	https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/memory.html	2026-11
+aws-bedrock-agentcore	agentcore-identity.md	AgentCore Identity	https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/identity.html	2026-11
+aws-bedrock-agentcore	agentcore-observability.md	AgentCore Observability	https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability.html	2026-11

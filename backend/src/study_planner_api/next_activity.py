@@ -23,6 +23,7 @@ from study_planner_api.explainer import (
     ExplainerOutputLimitError,
     ExplainerTurnLimitError,
 )
+from study_planner_api.planner import topics_of
 
 PROMPT_VERSION = "next_activity_v1"
 
@@ -101,18 +102,19 @@ def topic_title(topic_id: str) -> str:
 
 
 def topic_states(plan: StudyPlan, curriculum: Curriculum) -> tuple[TopicState, ...]:
-    """The plan's topics in order, with status and the prerequisites that are in the plan."""
+    """The plan's topics in order, with status and prerequisites, from the plan's own snapshot
+    (Slice 5d), so a later curriculum change never changes the rules for an existing plan."""
+    topics = {topic.topic_id: topic for topic in topics_of(plan, curriculum)}
     in_plan = {activity.topic_id for activity in plan.activities}
-    prerequisites = {topic.topic_id: topic.prerequisites for topic in curriculum.topics}
     statuses = {progress.topic_id: progress.status for progress in plan.progress}
     return tuple(
         TopicState(
             topic_id=activity.topic_id,
-            title=topic_title(activity.topic_id),
+            title=topics[activity.topic_id].title,
             status=statuses.get(activity.topic_id, "not_started"),
             prerequisites=tuple(
                 required
-                for required in prerequisites.get(activity.topic_id, ())
+                for required in topics[activity.topic_id].prerequisites
                 if required in in_plan
             ),
             suggested_minutes=activity.suggested_minutes,

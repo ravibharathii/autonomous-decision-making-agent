@@ -2,9 +2,11 @@
 
 import threading
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
+import boto3
+import botocore.config
 from strands.models.bedrock import BedrockModel
 from strands.models.ollama import OllamaModel
 
@@ -12,6 +14,13 @@ from study_planner_api.explainer import PlanExplainer
 from study_planner_api.fake_chooser import FakeActivityChooser
 from study_planner_api.fake_drafter import FakeStudyLogDrafter
 from study_planner_api.fake_explainer import FakePlanExplainer
+from study_planner_api.focus import (
+    ConverseFocusPicker,
+    FocusPicker,
+    KeywordFocusPicker,
+    StrandsFocusPicker,
+)
+from study_planner_api.model_catalog import UnknownModelError, catalog_model
 from study_planner_api.next_activity import ActivityChooser
 from study_planner_api.strands_chooser import StrandsActivityChooser
 from study_planner_api.strands_drafter import StrandsStudyLogDrafter
@@ -97,6 +106,14 @@ class ModelAgents:
     explainer: PlanExplainer
     chooser: ActivityChooser
     drafter: StudyLogDrafter
+    focus: FocusPicker = field(default_factory=KeywordFocusPicker)  # Slice 5d
+
+
+def _native(model_id: str) -> bool:
+    try:
+        return catalog_model(model_id).native_structured_output
+    except UnknownModelError:
+        return False
 
 
 class AgentFactory:
@@ -130,10 +147,19 @@ class AgentFactory:
                 drafter or FakeStudyLogDrafter(),
             )
         model, built_id = _strands_model(self._env, self.provider, model_id)
+        focus: FocusPicker = KeywordFocusPicker()
+        if self.provider == "bedrock":
+            region = self._env.get("BEDROCK_REGION", "us-east-2")
+            focus = (
+                ConverseFocusPicker(lambda: _runtime_client(region), built_id)
+                if _native(built_id)
+                else StrandsFocusPicker(model, self.provider, built_id)
+            )
         return ModelAgents(
             explainer or StrandsPlanExplainer(model, self.provider, built_id),
             chooser or StrandsActivityChooser(model, self.provider, built_id),
             drafter or StrandsStudyLogDrafter(model, self.provider, built_id),
+            focus,
         )
 
     def for_model(self, model_id: str) -> ModelAgents:
@@ -143,6 +169,22 @@ class AgentFactory:
             if model_id not in self._cache:
                 self._cache[model_id] = self._build(model_id)
             return self._cache[model_id]
+
+
+_clients: dict[str, Any] = {}
+_clients_lock = threading.Lock()
+
+
+def _runtime_client(region: str) -> Any:
+    """One bedrock-runtime client per region for direct Converse calls (the focus picker)."""
+    with _clients_lock:
+        if region not in _clients:
+            _clients[region] = boto3.client(
+                "bedrock-runtime",
+                region_name=region,
+                config=botocore.config.Config(read_timeout=30, retries={"max_attempts": 2}),
+            )
+        return _clients[region]
 
 
 def planner_timeout_seconds(env: Mapping[str, str]) -> float:

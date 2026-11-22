@@ -26,6 +26,7 @@ from study_planner_api.course_material import CourseMaterialService
 from study_planner_api.course_material_backend import course_material_factory
 from study_planner_api.curricula import CurriculumNotFoundError, get_curriculum, list_curricula
 from study_planner_api.domain import (
+    FocusMetadata,
     GenerationMetadata,
     PlanPage,
     PlanRequest,
@@ -34,6 +35,7 @@ from study_planner_api.domain import (
 )
 from study_planner_api.dynamodb_repository import repository_factory, table_factory
 from study_planner_api.explainer import PlanExplainer, ToolGateway, explain_plan
+from study_planner_api.focus import FOCUS_TIMEOUT_SECONDS, pick_focus
 from study_planner_api.learner_memory import (
     NOTE_MAX_LENGTH,
     LearnerMemory,
@@ -58,7 +60,7 @@ from study_planner_api.next_activity import (
     suggest_next_activity,
     topic_title,
 )
-from study_planner_api.planner import create_plan
+from study_planner_api.planner import create_plan, topics_of
 from study_planner_api.providers import AgentFactory, ModelAgents, planner_timeout_seconds
 from study_planner_api.repository import (
     InvalidCursorError,
@@ -198,6 +200,29 @@ class WhatChangedResponse(BaseModel):
     constraints: list[ConstraintChangeResponse]
     topics: list[TopicMinutesChangeResponse]
     frozen_topics: list[str]
+    topics_added: list[str] = []
+    topics_removed: list[str] = []
+
+
+class PlanTopicResponse(BaseModel):
+    """A topic as the plan version stored it (Slice 5d)."""
+
+    topic_id: str
+    title: str
+    prerequisites: list[str]
+
+
+class FocusResponse(BaseModel):
+    """The curated topic the goal picked, and how (Slice 5d)."""
+
+    topic_id: str
+    title: str
+    reason: str
+    source: str
+    method: str
+    fallback_reason: str | None
+    provider: str
+    model_id: str
 
 
 class PlanResponse(BaseModel):
@@ -218,6 +243,9 @@ class PlanResponse(BaseModel):
     reason: str | None
     what_changed: WhatChangedResponse | None
     model_id: str | None = None
+    topics: list[PlanTopicResponse] = []
+    focus: FocusResponse | None = None
+    subject_topic_count: int | None = None
 
 
 class RevisionRequest(BaseModel):
@@ -388,12 +416,49 @@ def _response(plan: StudyPlan) -> PlanResponse:
                 constraints=[ConstraintChangeResponse(**c.__dict__) for c in what.constraints],
                 topics=[TopicMinutesChangeResponse(**c.__dict__) for c in what.topics],
                 frozen_topics=list(what.frozen_topics),
+                topics_added=list(what.topics_added),
+                topics_removed=list(what.topics_removed),
             )
             if (what := plan.what_changed)
             else None
         ),
         model_id=plan.model_id,
+        **_shape(plan),
     )
+
+
+def _shape(plan: StudyPlan) -> dict[str, Any]:
+    """Slice 5d: the version's topics (derived for older plans), its focus and the subject size."""
+    try:
+        curriculum = get_curriculum(plan.subject_id)
+    except CurriculumNotFoundError:
+        return {"topics": [PlanTopicResponse(**t.__dict__) for t in plan.topics]}
+    topics = topics_of(plan, curriculum)
+    titles = {topic.topic_id: topic.title for topic in topics}
+    focus = plan.focus
+    return {
+        "topics": [
+            PlanTopicResponse(
+                topic_id=t.topic_id, title=t.title, prerequisites=list(t.prerequisites)
+            )
+            for t in topics
+        ],
+        "focus": (
+            FocusResponse(
+                topic_id=focus.topic_id,
+                title=titles.get(focus.topic_id, "Whole subject"),
+                reason=focus.reason,
+                source=focus.source,
+                method=focus.method,
+                fallback_reason=focus.fallback_reason,
+                provider=focus.provider,
+                model_id=focus.model_id,
+            )
+            if focus
+            else None
+        ),
+        "subject_topic_count": len(curriculum.topics),
+    }
 
 
 def _usd(micro: int | None) -> float | None:
@@ -439,13 +504,20 @@ def create_app(
     def agents_for(plan: StudyPlan) -> ModelAgents:
         return cast(ModelAgents, agent_factory.for_model(plan.model_id or default_model().model_id))
 
-    def costed(generation: GenerationMetadata | None, model_id: str) -> GenerationMetadata | None:
-        """Tokens x live prices, only for runs on Bedrock (the chosen model really ran)."""
+    def costed(
+        generation: GenerationMetadata | None, model_id: str, focus: FocusMetadata | None = None
+    ) -> GenerationMetadata | None:
+        """Tokens x live prices, only for runs on Bedrock (the chosen model really ran). The
+        focus pick's tokens (Slice 5d) are part of the plan's cost."""
         if generation is None or generation.provider != "bedrock":
             return generation
         table = prices()
+        extra_in = (focus.input_tokens or 0) if focus else 0
+        extra_out = (focus.output_tokens or 0) if focus else 0
         cost = plan_cost_micro_usd(
-            table.prices.get(model_id), generation.input_tokens, generation.output_tokens
+            table.prices.get(model_id),
+            None if generation.input_tokens is None else generation.input_tokens + extra_in,
+            None if generation.output_tokens is None else generation.output_tokens + extra_out,
         )
         return replace(
             generation, cost_micro_usd=cost, price_as_of=table.as_of if cost is not None else None
@@ -601,11 +673,18 @@ def create_app(
                 detail=f"Curriculum '{payload.subject_id}' was not found",
             ) from error
         with tracer.start_as_current_span("planner.create_plan"):
+            focus = pick_focus(
+                payload.goal,
+                curriculum,
+                agent_factory.for_model(model_id).focus,
+                FOCUS_TIMEOUT_SECONDS,
+            )
             baseline = create_plan(
                 PlanRequest(**payload.model_dump(exclude={"model_id"})),
                 curriculum,
                 str(uuid4()),
                 correlation_id,
+                focus_topic_id=focus.topic_id,
             )
         plan = explain_plan(
             baseline,
@@ -620,7 +699,8 @@ def create_app(
             learner_id=learner_id,
             created_at=_now(),
             model_id=model_id,
-            generation=costed(plan.generation, model_id),
+            generation=costed(plan.generation, model_id, focus),
+            focus=focus,
         )
         cost = plan.generation.cost_micro_usd if plan.generation else None
         request_span.set_attribute("plan.cost_usd", _usd(cost) or 0.0)
@@ -784,16 +864,28 @@ def create_app(
                 raise conflict(f"This plan has reached {MAX_VERSIONS} versions.", "version_limit")
             correlation_id = str(uuid4())
             try:
+                curriculum = get_curriculum(current.subject_id)
+                new_focus = (
+                    pick_focus(
+                        payload.goal,
+                        curriculum,
+                        agents_for(current).focus,
+                        FOCUS_TIMEOUT_SECONDS,
+                    )
+                    if payload.goal and payload.goal != current.goal
+                    else None
+                )
                 revised = revise_plan(
                     current,
                     changes,
-                    get_curriculum(current.subject_id),
+                    curriculum,
                     agents_for(current).explainer,
                     explain_timeout,
                     material(),
                     correlation_id,
                     _now(),
                     read_tools(),
+                    focus=new_focus,
                 )
             except NothingLeftError as error:
                 raise conflict(
@@ -802,7 +894,9 @@ def create_app(
             revised = replace(
                 revised,
                 model_id=current.model_id,
-                generation=costed(revised.generation, current.model_id or default_model().model_id),
+                generation=costed(
+                    revised.generation, current.model_id or default_model().model_id, new_focus
+                ),
             )
             span.set_attribute("revision.to_version", revised.version)
             try:

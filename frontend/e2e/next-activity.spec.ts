@@ -19,7 +19,7 @@ test("a learner gets a next activity, reacts, is remembered, and can be forgotte
   await page.goto("/");
   await createPlan(page, "Learn AgentCore Memory");
   await page.getByLabel("Progress for Agent Fundamentals").selectOption("done");
-  await expect(page.getByText("1 of 5 topics done")).toBeVisible();
+  await expect(page.getByText("1 of 4 topics done")).toBeVisible();  // Slice 5d: the Memory path
 
   let card = await askForNext(page);
   await expect(card.getByRole("button", { name: "Strands Fundamentals" })).toBeVisible();

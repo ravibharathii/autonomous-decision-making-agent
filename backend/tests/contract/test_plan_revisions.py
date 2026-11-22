@@ -16,7 +16,7 @@ from tests.doubles import LEARNER_HEADERS, LEARNER_ID, FakePlanRepository, mater
 
 REQUEST = {
     "subject_id": "aws-bedrock-agentcore",
-    "goal": "Ship an agent",
+    "goal": "Ship an agent on Runtime",
     "weekly_minutes": 300,
     "target_weeks": 8,
 }
@@ -30,7 +30,7 @@ TOPICS = [
 ]
 
 
-def create(client: TestClient, goal: str = "Ship an agent") -> dict[str, Any]:
+def create(client: TestClient, goal: str = "Ship an agent on Runtime") -> dict[str, Any]:
     response = client.post("/plans", json={**REQUEST, "goal": goal})
     assert response.status_code == 201
     return dict(response.json())
@@ -48,7 +48,11 @@ def test_a_revision_returns_the_next_version_with_what_changed(client: TestClien
     assert response.status_code == 201
     body = response.json()
     assert (body["plan_id"], body["version"], body["latest_version"]) == (plan["plan_id"], 2, 2)
-    assert (body["weekly_minutes"], body["target_weeks"], body["goal"]) == (120, 8, "Ship an agent")
+    assert (body["weekly_minutes"], body["target_weeks"], body["goal"]) == (
+        120,
+        8,
+        "Ship an agent on Runtime",
+    )
     assert body["reason"] == "Less time now"
     assert body["correlation_id"] != plan["correlation_id"]
     assert response.headers["X-Correlation-ID"] == body["correlation_id"]
@@ -100,7 +104,7 @@ def test_history_and_older_versions_are_readable_and_unchanged(client: TestClien
     history = client.get(f"/plans/{pid}/versions")
     assert history.status_code == 200
     assert [(v["version"], v["reason"], v["goal"]) for v in history.json()] == [
-        (1, None, "Ship an agent"),
+        (1, None, "Ship an agent on Runtime"),
         (2, "New focus", "Deploy to Runtime"),
     ]
     assert set(history.json()[0]) == {
@@ -122,7 +126,7 @@ def test_history_and_older_versions_are_readable_and_unchanged(client: TestClien
 @pytest.mark.parametrize(
     "body",
     [
-        {"weekly_minutes": 300, "goal": "Ship an agent"},
+        {"weekly_minutes": 300, "goal": "Ship an agent on Runtime"},
         {"reason": "   "},
         {},
         {"weekly_minutes": 0},
@@ -253,7 +257,9 @@ def test_the_revision_is_remembered(client: TestClient, memory: InProcessLearner
             "I revised my plan. Reason: Less time now. "
             "Changes: minutes per week 300 → 120; target weeks 8 → 6.",
         ),
-        MemoryEvent("USER", "I revised my plan. Changes: goal Ship an agent → Deploy to Runtime."),
+        MemoryEvent(
+            "USER", "I revised my plan. Changes: goal Ship an agent on Runtime → Deploy to Runtime."
+        ),
     ]
 
 

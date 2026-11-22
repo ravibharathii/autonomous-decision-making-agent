@@ -16,10 +16,12 @@ from study_planner_api.domain import (
     AwsUpdate,
     Citation,
     ConstraintChange,
+    FocusMetadata,
     GenerationMetadata,
     PlanActivity,
     PlanPage,
     PlanSummary,
+    PlanTopic,
     PlanVersionSummary,
     StudyPlan,
     TopicMinutesChange,
@@ -73,6 +75,7 @@ class DynamoDBPlanRepository:
             metadata["generation"] = dict(plan.generation.__dict__)
         if plan.model_id is not None:
             metadata["model_id"] = plan.model_id
+        _snapshot(metadata, plan)
         if plan.learner_id is not None and plan.created_at is not None:
             # Only plan items carry the index keys, so the index stays sparse.
             metadata["learner_id"] = plan.learner_id
@@ -174,6 +177,7 @@ class DynamoDBPlanRepository:
             version_item["generation"] = dict(plan.generation.__dict__)
         if plan.what_changed is not None:
             version_item["what_changed"] = _what_changed_item(plan.what_changed)
+        _snapshot(version_item, plan)
         pointer = "latest_version = :expected"
         if expected_version == 1:
             pointer = f"(attribute_not_exists(latest_version) OR {pointer})"
@@ -391,6 +395,11 @@ def _version(
         what_changed=_what_changed(source.get("what_changed")),
         latest_version=latest,
         model_id=metadata.get("model_id"),
+        topics=tuple(
+            PlanTopic(t["topic_id"], t["title"], tuple(t["prerequisites"]))
+            for t in source.get("topics", [])
+        ),
+        focus=_focus(source.get("focus")),
     )
 
 
@@ -399,7 +408,37 @@ def _what_changed_item(what: WhatChanged) -> dict[str, Any]:
         "constraints": [dict(change.__dict__) for change in what.constraints],
         "topics": [dict(change.__dict__) for change in what.topics],
         "frozen_topics": list(what.frozen_topics),
+        "topics_added": list(what.topics_added),
+        "topics_removed": list(what.topics_removed),
     }
+
+
+def _snapshot(item: dict[str, Any], plan: StudyPlan) -> None:
+    """Slice 5d: the version's own topics and how its focus was picked."""
+    if plan.topics:
+        item["topics"] = [
+            {"topic_id": t.topic_id, "title": t.title, "prerequisites": list(t.prerequisites)}
+            for t in plan.topics
+        ]
+    if plan.focus is not None:
+        item["focus"] = dict(plan.focus.__dict__)
+
+
+def _focus(item: dict[str, Any] | None) -> FocusMetadata | None:
+    if item is None:
+        return None
+    return FocusMetadata(
+        topic_id=item["topic_id"],
+        reason=item["reason"],
+        source=item["source"],
+        method=item["method"],
+        provider=item["provider"],
+        model_id=item["model_id"],
+        latency_ms=_as_int(item["latency_ms"]),
+        fallback_reason=item.get("fallback_reason"),
+        input_tokens=_optional_int(item.get("input_tokens")),
+        output_tokens=_optional_int(item.get("output_tokens")),
+    )
 
 
 def _what_changed(item: dict[str, Any] | None) -> WhatChanged | None:
@@ -416,6 +455,8 @@ def _what_changed(item: dict[str, Any] | None) -> WhatChanged | None:
             for change in item["topics"]
         ),
         frozen_topics=tuple(item["frozen_topics"]),
+        topics_added=tuple(item.get("topics_added", [])),
+        topics_removed=tuple(item.get("topics_removed", [])),
     )
 
 

@@ -23,7 +23,7 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
     """A valid planning request returns the complete public API contract."""
     request = {
         "subject_id": "aws-bedrock-agentcore",
-        "goal": "Deploy a working AgentCore agent",
+        "goal": "Deploy a working agent on AgentCore Runtime",
         "weekly_minutes": 300,
         "target_weeks": 8,
     }
@@ -88,6 +88,41 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
         "reason": None,
         "what_changed": None,
         "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",  # Slice 5c: the default
+        # Slice 5d: the goal picked the focus; the version stores its own topics.
+        "topics": [
+            {"topic_id": "agent-fundamentals", "title": "Agent Fundamentals", "prerequisites": []},
+            {
+                "topic_id": "strands-fundamentals",
+                "title": "Strands Fundamentals",
+                "prerequisites": ["agent-fundamentals"],
+            },
+            {
+                "topic_id": "bedrock-models",
+                "title": "Bedrock Models",
+                "prerequisites": ["strands-fundamentals"],
+            },
+            {
+                "topic_id": "tools-and-mcp",
+                "title": "Tools and MCP",
+                "prerequisites": ["bedrock-models"],
+            },
+            {
+                "topic_id": "agentcore-runtime",
+                "title": "AgentCore Runtime",
+                "prerequisites": ["tools-and-mcp"],
+            },
+        ],
+        "focus": {
+            "topic_id": "agentcore-runtime",
+            "title": "AgentCore Runtime",
+            "reason": "Your goal mentions AgentCore Runtime.",
+            "source": "keyword",
+            "method": "keyword",
+            "fallback_reason": None,
+            "provider": "fake",
+            "model_id": "keyword-focus-v1",
+        },
+        "subject_topic_count": 9,
     }
 
 
@@ -97,7 +132,7 @@ def test_create_plan_rejects_invalid_time_constraints(client: TestClient) -> Non
         "/plans",
         json={
             "subject_id": "aws-bedrock-agentcore",
-            "goal": "Deploy a working AgentCore agent",
+            "goal": "Deploy a working agent on AgentCore Runtime",
             "weekly_minutes": 0,
             "target_weeks": -1,
         },
@@ -149,7 +184,7 @@ def test_create_plan_reports_repository_conflict() -> None:
             "/plans",
             json={
                 "subject_id": "aws-bedrock-agentcore",
-                "goal": "Deploy a working AgentCore agent",
+                "goal": "Deploy a working agent on AgentCore Runtime",
                 "weekly_minutes": 300,
                 "target_weeks": 8,
             },
@@ -173,7 +208,7 @@ def test_application_lazily_builds_default_repository(monkeypatch: object) -> No
             "/plans",
             json={
                 "subject_id": "aws-bedrock-agentcore",
-                "goal": "Deploy a working AgentCore agent",
+                "goal": "Deploy a working agent on AgentCore Runtime",
                 "weekly_minutes": 300,
                 "target_weeks": 8,
             },
@@ -211,7 +246,7 @@ def test_create_plan_for_azure_ai_foundry_respects_branching_prerequisites(
 
 VALID_REQUEST = {
     "subject_id": "aws-bedrock-agentcore",
-    "goal": "Deploy a working AgentCore agent",
+    "goal": "Deploy a working agent on AgentCore Runtime",
     "weekly_minutes": 300,
     "target_weeks": 8,
 }
@@ -260,7 +295,7 @@ def test_a_plan_cites_course_material_and_restores_its_sources(repository: Any) 
             "/plans",
             json={
                 "subject_id": "aws-bedrock-agentcore",
-                "goal": "Deploy a working AgentCore agent",
+                "goal": "Deploy a working agent on AgentCore Runtime",
                 "weekly_minutes": 300,
                 "target_weeks": 8,
             },
@@ -276,4 +311,6 @@ def test_a_plan_cites_course_material_and_restores_its_sources(repository: Any) 
     }
     assert all(a["citations"] == [expected] for a in created["activities"])
     assert restored == created
-    assert retriever.calls == [("Deploy a working AgentCore agent", "aws-bedrock-agentcore", 5)]
+    assert retriever.calls == [
+        ("Deploy a working agent on AgentCore Runtime", "aws-bedrock-agentcore", 5)
+    ]

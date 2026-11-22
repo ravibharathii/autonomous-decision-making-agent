@@ -24,8 +24,8 @@ import {
   type Reaction,
   type Subject
 } from "@/lib/api";
-import { topicLabel } from "@/lib/labels";
 
+import { FocusLine, topicTitle } from "./focus";
 import { defaultModelId, ModelLine, ModelPicker } from "./model-picker";
 import { RevisePanel, VersionHistory, WhatChangedPanel } from "./revision";
 import { StudyLogPanel } from "./study-log";
@@ -558,6 +558,7 @@ export default function Page() {
               ) : null}
               <p className="subject">Subject: {subjectName(subjects, shown.subject_id)}</p>
               <p className="goal">{shown.goal}</p>
+              <FocusLine plan={shown} subjectName={subjectName(subjects, shown.subject_id)} />
               <GenerationLabel generation={shown.generation} />
               <ModelLine
                 modelId={shown.model_id}
@@ -596,13 +597,13 @@ export default function Page() {
                   <li key={activity.topic_id} id={`topic-${activity.topic_id}`}>
                     <span>{activity.sequence}</span>
                     <div>
-                      <strong>{topicLabel(activity.topic_id)}</strong>
+                      <strong>{topicTitle(shown, activity.topic_id)}</strong>
                       {viewing ? (
                         <span className="status">{PROGRESS_LABELS[activity.progress_status]}</span>
                       ) : (
                         <select
                           className="progress"
-                          aria-label={`Progress for ${topicLabel(activity.topic_id)}`}
+                          aria-label={`Progress for ${topicTitle(shown, activity.topic_id)}`}
                           value={activity.progress_status}
                           onChange={(event) =>
                             changeProgress(plan, activity, event.target.value as ProgressStatus)
@@ -622,11 +623,11 @@ export default function Page() {
                         <>
                           <p className="explanation">{activity.explanation}</p>
                           <Sources
-                            topic={topicLabel(activity.topic_id)}
+                            topic={topicTitle(shown, activity.topic_id)}
                             citations={activity.citations}
                           />
                           <RecentUpdates
-                            topic={topicLabel(activity.topic_id)}
+                            topic={topicTitle(shown, activity.topic_id)}
                             updates={activity.updates}
                           />
                         </>

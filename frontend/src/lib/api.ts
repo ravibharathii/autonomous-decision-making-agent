@@ -69,6 +69,26 @@ export type WhatChanged = {
   constraints: ConstraintChange[];
   topics: TopicMinutesChange[];
   frozen_topics: string[];
+  topics_added?: string[];
+  topics_removed?: string[];
+};
+
+// Slice 5d: the version's own topics and the focus its goal picked.
+export type PlanTopic = {
+  topic_id: string;
+  title: string;
+  prerequisites: string[];
+};
+
+export type Focus = {
+  topic_id: string;
+  title: string;
+  reason: string;
+  source: "agent" | "fallback" | "keyword";
+  method: "native" | "strands" | "keyword";
+  fallback_reason: string | null;
+  provider: string;
+  model_id: string;
 };
 
 export type Plan = CreatePlanRequest & {
@@ -83,6 +103,9 @@ export type Plan = CreatePlanRequest & {
   reason: string | null;
   what_changed: WhatChanged | null;
   model_id?: string | null;
+  topics?: PlanTopic[];
+  focus?: Focus | null;
+  subject_topic_count?: number | null;
 };
 
 export type RevisionRequest = {

@@ -9,6 +9,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from study_planner_api.curricula import AWS_BEDROCK_AGENTCORE
 from study_planner_api.domain import (
     ConstraintChange,
+    FocusMetadata,
     PlanRequest,
     StudyPlan,
     TopicMinutesChange,
@@ -36,7 +37,14 @@ NOW = "2026-11-21T12:00:00.000Z"
 def explained_plan(**done: str) -> StudyPlan:
     """Version 1 of a five-topic plan, explained by the fake agent: 300 x 8 = 2400 min, 480 each."""
     request = PlanRequest("aws-bedrock-agentcore", "Ship an agent", 300, 8)
-    plan = create_plan(request, AWS_BEDROCK_AGENTCORE, "plan-1", "correlation-1")
+    # The original five-topic chain (Slice 5d: the whole subject now has nine topics).
+    plan = create_plan(
+        request,
+        AWS_BEDROCK_AGENTCORE,
+        "plan-1",
+        "correlation-1",
+        focus_topic_id="agentcore-runtime",
+    )
     plan = explain_plan(plan, AWS_BEDROCK_AGENTCORE, FakePlanExplainer(), 5, material_service())
     progress = tuple(
         TopicProgress(topic.replace("_", "-"), status, NOW) for topic, status in done.items()
@@ -179,3 +187,87 @@ def test_a_finished_plan_has_nothing_left_to_replan() -> None:
 
     with pytest.raises(NothingLeftError):
         revise(explained_plan(**done), RevisionChanges(weekly_minutes=60))
+
+
+def focus_on(topic_id: str) -> FocusMetadata:
+    return FocusMetadata(topic_id, "New goal.", "agent", "native", "bedrock", "m", 900)
+
+
+def test_a_new_goal_s_focus_keeps_done_topics_adds_the_new_path_and_drops_the_rest() -> None:
+    plan = explained_plan(agent_fundamentals="done", strands_fundamentals="done")
+    new_goal = RevisionChanges(goal="Now add memory to my agent")
+
+    revised = revise_plan(
+        plan,
+        new_goal,
+        AWS_BEDROCK_AGENTCORE,
+        FakePlanExplainer(),
+        5,
+        material_service(),
+        "correlation-2",
+        NOW,
+        focus=focus_on("agentcore-memory"),
+    )
+
+    assert [a.topic_id for a in revised.activities] == [
+        "agent-fundamentals",
+        "strands-fundamentals",
+        "bedrock-models",
+        "agentcore-memory",
+    ]
+    assert [a.sequence for a in revised.activities] == [1, 2, 3, 4]
+    assert revised.activities[0] == replace(plan.activities[0], sequence=1)  # frozen, unchanged
+    assert [t.topic_id for t in revised.topics] == [a.topic_id for a in revised.activities]
+    assert revised.focus == focus_on("agentcore-memory")
+    assert revised.what_changed is not None
+    assert revised.what_changed.topics_added == ("agentcore-memory",)
+    assert revised.what_changed.topics_removed == ("tools-and-mcp", "agentcore-runtime")
+    assert revised.what_changed.frozen_topics == ("agent-fundamentals", "strands-fundamentals")
+
+
+def test_a_done_topic_off_the_new_path_stays_in_the_plan() -> None:
+    plan = explained_plan(agent_fundamentals="done", tools_and_mcp="done")
+
+    revised = revise_plan(
+        plan,
+        RevisionChanges(goal="Memory"),
+        AWS_BEDROCK_AGENTCORE,
+        FakePlanExplainer(),
+        5,
+        material_service(),
+        "c2",
+        NOW,
+        focus=focus_on("agentcore-memory"),
+    )
+
+    ids = [a.topic_id for a in revised.activities]
+    assert "tools-and-mcp" in ids and ids[-1] == "agentcore-memory"
+    assert revised.what_changed is not None
+    assert "tools-and-mcp" not in revised.what_changed.topics_removed
+
+
+def test_without_a_new_focus_the_topics_and_focus_are_kept() -> None:
+    plan = replace(explained_plan(), focus=focus_on("agentcore-runtime"))
+
+    revised = revise(plan, RevisionChanges(weekly_minutes=120))
+
+    assert [t.topic_id for t in revised.topics] == [t.topic_id for t in plan.topics]
+    assert revised.focus == plan.focus
+    assert revised.what_changed is not None and revised.what_changed.topics_added == ()
+
+
+def test_a_new_path_with_everything_already_done_has_nothing_left() -> None:
+    plan = explained_plan(agent_fundamentals="done")
+
+    with pytest.raises(NothingLeftError):
+        revise_plan(
+            plan,
+            RevisionChanges(goal="Basics only"),
+            AWS_BEDROCK_AGENTCORE,
+            FakePlanExplainer(),
+            5,
+            material_service(),
+            "c2",
+            NOW,
+            focus=focus_on("agent-fundamentals"),
+        )

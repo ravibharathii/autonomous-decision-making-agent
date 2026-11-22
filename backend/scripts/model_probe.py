@@ -6,20 +6,28 @@ Two checks per model, with the caller's AWS credentials (the owner's, not the ap
   2. structured output: the same Strands path the agents use (BedrockModel + a Pydantic schema).
 Prints one JSON line per model and a summary table. Cost: about $0.01 for ten models.
 
-Usage: uv run python scripts/model_probe.py [invoke_id ...]
+  3. (--native, Slice 5d) Bedrock structured outputs: outputConfig.textFormat json_schema with an
+     enum; pass if the answer parses and is one of the enum values.
+
+Usage: uv run python scripts/model_probe.py [--native] [invoke_id ...]
 """
 
 import json
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 import boto3
+import botocore.config
 from pydantic import BaseModel
 from strands import Agent
 from strands.models.bedrock import BedrockModel
 
 REGION = "us-east-2"
+CATALOG_FILE = (
+    Path(__file__).resolve().parents[1] / "src" / "study_planner_api" / "model_catalog.json"
+)
 CANDIDATES = [
     "us.anthropic.claude-haiku-4-5-20251001-v1:0",
     "us.amazon.nova-2-lite-v1:0",
@@ -123,6 +131,63 @@ def structured(model_id: str) -> dict[str, Any]:
     }
 
 
+FOCUS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "focus_topic_id": {
+            "type": "string",
+            "enum": ["agentcore-gateway", "agentcore-memory", "agentcore-runtime", "whole_subject"],
+        },
+        "reason": {"type": "string"},
+    },
+    "required": ["focus_topic_id", "reason"],
+    "additionalProperties": False,
+}
+
+
+def native(client: Any, model_id: str) -> dict[str, Any]:
+    started = time.perf_counter()
+    response = client.converse(
+        modelId=model_id,
+        messages=[
+            {
+                "role": "user",
+                "content": [{"text": "Goal: learn AgentCore Gateway. Pick the focus topic."}],
+            }
+        ],
+        inferenceConfig={"maxTokens": 300},
+        outputConfig={
+            "textFormat": {
+                "type": "json_schema",
+                "structure": {
+                    "jsonSchema": {
+                        "schema": json.dumps(FOCUS_SCHEMA),
+                        "name": "focus_choice",
+                        "description": "The curated topic that best matches the goal",
+                    }
+                },
+            }
+        },
+    )
+    text = "".join(b.get("text", "") for b in response["output"]["message"]["content"])
+    answer = json.loads(text)
+    return {
+        "native": answer["focus_topic_id"] in FOCUS_SCHEMA["properties"]["focus_topic_id"]["enum"],
+        "native_ms": round((time.perf_counter() - started) * 1000),
+        "native_answer": answer["focus_topic_id"],
+    }
+
+
+def native_probe(client: Any, model_id: str) -> dict[str, Any]:
+    row: dict[str, Any] = {"model": model_id}
+    try:
+        row.update(native(client, model_id))
+    except Exception as error:
+        row["native"] = False
+        row["error"] = f"{type(error).__name__}: {str(error)[:160]}"
+    return row
+
+
 def probe(client: Any, model_id: str) -> dict[str, Any]:
     row: dict[str, Any] = {"model": model_id}
     for check in (lambda: tool_use(client, model_id), lambda: structured(model_id)):
@@ -135,7 +200,16 @@ def probe(client: Any, model_id: str) -> dict[str, Any]:
 
 
 def main(models: list[str]) -> int:
-    client = boto3.client("bedrock-runtime", region_name=REGION)
+    client = boto3.client(
+        "bedrock-runtime",
+        region_name=REGION,
+        config=botocore.config.Config(read_timeout=150),  # first use compiles the grammar
+    )
+    if models[:1] == ["--native"]:
+        catalog = [m["model_id"] for m in json.loads(CATALOG_FILE.read_text())["models"]]
+        for model in models[1:] or catalog:
+            print(json.dumps(native_probe(client, model)), flush=True)
+        return 0
     rows = [probe(client, model) for model in models or CANDIDATES]
     for row in rows:
         print(json.dumps(row))

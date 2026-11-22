@@ -49,10 +49,10 @@ test("plans and restores a learner-selected second subject", async ({ page }) =>
   const expectedOrder = [
     "Agent Fundamentals",
     "Foundry Projects",
-    "Azure Openai Models",
+    "Azure OpenAI Models",  // Slice 5d: display titles
     "Foundry Agent Service",
-    "Tools And Connectors",
-    "Evaluation And Tracing"
+    "Tools and Connectors",
+    "Evaluation and Tracing"
   ];
   await expect(page.getByText("Subject: Azure AI Foundry")).toBeVisible();
   await expect(page.locator(".plan ol li strong")).toHaveText(expectedOrder);
@@ -70,7 +70,7 @@ test.describe("Slice 2 agent explanations (fake provider)", () => {
 
   test("shows and restores an agent-explained plan", async ({ page }) => {
     await page.goto("/");
-    await page.getByLabel("Learning goal").fill("Explain my AgentCore path");
+    await page.getByLabel("Learning goal").fill("Explain my AgentCore Runtime path")  // Slice 5d: the five-topic path;
     await page.getByLabel("Minutes per week").fill("100");
     await page.getByLabel("Target weeks").fill("5");
     await page.getByRole("button", { name: "Create study plan" }).click();
@@ -87,7 +87,7 @@ test.describe("Slice 2 agent explanations (fake provider)", () => {
 
   test("falls back to a labelled baseline plan when the agent fails", async ({ page }) => {
     await page.goto("/");
-    await page.getByLabel("Learning goal").fill("Trigger #fail-agent");
+    await page.getByLabel("Learning goal").fill("Trigger Runtime #fail-agent");
     await page.getByRole("button", { name: "Create study plan" }).click();
 
     await expect(page.getByText("Baseline plan — agent unavailable")).toBeVisible();

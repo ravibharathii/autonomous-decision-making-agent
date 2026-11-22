@@ -27,7 +27,7 @@ from study_planner_api.explainer import (
     ExplainerOutputLimitError,
     ExplainerTurnLimitError,
 )
-from study_planner_api.next_activity import topic_title
+from study_planner_api.planner import topics_of
 
 PROMPT_VERSION = "study_log_v1"
 TITLE_MAX_LENGTH = 80
@@ -124,12 +124,9 @@ class SendOutcome:
 def draft_request(plan: StudyPlan, curriculum: Curriculum, note: str | None) -> DraftRequest:
     """Build the drafter's input from the plan's latest version and its progress."""
     statuses = {progress.topic_id: progress.status for progress in plan.progress}
-    done = tuple(
-        topic_title(a.topic_id) for a in plan.activities if statuses.get(a.topic_id) == "done"
-    )
-    remaining = [
-        topic_title(a.topic_id) for a in plan.activities if statuses.get(a.topic_id) != "done"
-    ]
+    titles = {topic.topic_id: topic.title for topic in topics_of(plan, curriculum)}
+    done = tuple(titles[a.topic_id] for a in plan.activities if statuses.get(a.topic_id) == "done")
+    remaining = [titles[a.topic_id] for a in plan.activities if statuses.get(a.topic_id) != "done"]
     links = {c.official_url for a in plan.activities for c in a.citations}
     links |= {u.url for a in plan.activities for u in a.updates}
     return DraftRequest(
