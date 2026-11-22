@@ -17,7 +17,10 @@ vi.mock("@/lib/api", async () => {
     recordProgress: vi.fn(),
     suggestNextActivity: vi.fn(),
     sendFeedback: vi.fn(),
-    forgetMe: vi.fn()
+    forgetMe: vi.fn(),
+    revisePlan: vi.fn(),
+    listVersions: vi.fn(),
+    getVersion: vi.fn()
   };
 });
 
@@ -35,7 +38,10 @@ const plan: api.Plan = {
     { sequence: 2, topic_id: "strands-fundamentals", explanation: null, suggested_minutes: null, citations: [], progress_status: "not_started" }
   ],
   generation: null,
-  created_at: "2026-11-21T10:00:00.000Z"
+  created_at: "2026-11-21T10:00:00.000Z",
+  latest_version: 1,
+  reason: null,
+  what_changed: null
 };
 
 const generation: api.Generation = {
@@ -78,6 +84,27 @@ const next: api.NextActivity = {
   model_turns: null
 };
 
+const revised: api.Plan = {
+  ...plan,
+  version: 2,
+  latest_version: 2,
+  weekly_minutes: 120,
+  reason: "Less time now",
+  correlation_id: "correlation-2",
+  activities: plan.activities.map((a) => ({ ...a, suggested_minutes: 480 })),
+  what_changed: {
+    constraints: [{ field: "weekly_minutes", before: "300", after: "120" }],
+    topics: [{ topic_id: "strands-fundamentals", before: 1200, after: 480 }],
+    frozen_topics: ["agent-fundamentals"]
+  }
+};
+
+const history: api.PlanVersionSummary[] = [
+  // A plan from before Slice 4a has no creation time.
+  { version: 1, created_at: null, reason: null, weekly_minutes: 300, target_weeks: 8, goal: plan.goal },
+  { version: 2, created_at: "2026-11-21T11:00:00.000Z", reason: "Less time now", weekly_minutes: 120, target_weeks: 8, goal: plan.goal }
+];
+
 async function openWithPlan() {
   localStorage.setItem("activePlanId", plan.plan_id);
   vi.mocked(api.getPlan).mockResolvedValue(plan);
@@ -108,6 +135,9 @@ beforeEach(() => {
   vi.mocked(api.suggestNextActivity).mockReset();
   vi.mocked(api.sendFeedback).mockReset();
   vi.mocked(api.forgetMe).mockReset();
+  vi.mocked(api.revisePlan).mockReset();
+  vi.mocked(api.listVersions).mockReset();
+  vi.mocked(api.getVersion).mockReset();
 });
 
 describe("study planner page", () => {
@@ -732,5 +762,207 @@ describe("study planner page", () => {
     await user.click(screen.getByRole("button", { name: "Yes, forget" }));
 
     expect(await screen.findByText("Your memory could not be erased. Please try again.")).toBeInTheDocument();
+  });
+
+  it("revises a plan, sending only what changed, and shows what changed", async () => {
+    const user = await openWithPlan();
+    let finish: (value: api.Plan) => void = () => undefined;
+    vi.mocked(api.revisePlan).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+
+    await user.click(screen.getByRole("button", { name: "Revise this plan" }));
+    const form = screen.getByRole("form", { name: "Revise this plan" });
+    expect(within(form).getByLabelText("New minutes per week")).toHaveValue(300);
+    expect(within(form).getByLabelText("New target weeks")).toHaveValue(8);
+    expect(within(form).getByLabelText("New learning goal")).toHaveValue(plan.goal);
+    await user.clear(within(form).getByLabelText("New minutes per week"));
+    await user.type(within(form).getByLabelText("New minutes per week"), "120");
+    await user.type(within(form).getByLabelText("Reason (optional)"), "Less time now");
+    await user.click(within(form).getByRole("button", { name: "Save new version" }));
+
+    expect(within(form).getByRole("button", { name: "Saving…" })).toBeDisabled();
+    expect(api.revisePlan).toHaveBeenCalledWith("plan-1", {
+      expected_version: 1,
+      weekly_minutes: 120,
+      reason: "Less time now"
+    });
+    finish(revised);
+
+    const changes = await screen.findByRole("region", { name: "What changed in version 2" });
+    expect(within(changes).getByText("Reason: Less time now")).toBeInTheDocument();
+    expect(within(changes).getByText("Minutes per week: 300 → 120")).toBeInTheDocument();
+    expect(within(changes).getByText("Strands Fundamentals: 1200 → 480 min")).toBeInTheDocument();
+    expect(within(changes).getByText("Kept as done: Agent Fundamentals")).toBeInTheDocument();
+    expect(screen.getByText("Version 2 · active")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Revise this plan" })).not.toBeInTheDocument();
+  });
+
+  it("asks for a change before sending a revision, and can be cancelled", async () => {
+    const user = await openWithPlan();
+
+    await user.click(screen.getByRole("button", { name: "Revise this plan" }));
+    const form = screen.getByRole("form", { name: "Revise this plan" });
+    await user.click(within(form).getByRole("button", { name: "Save new version" }));
+
+    expect(within(form).getByText("Change at least one value or give a reason.")).toBeInTheDocument();
+    expect(api.revisePlan).not.toHaveBeenCalled();
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("form", { name: "Revise this plan" })).not.toBeInTheDocument();
+  });
+
+  it("sends a new goal and weeks when they change", async () => {
+    const user = await openWithPlan();
+    vi.mocked(api.revisePlan).mockResolvedValue(revised);
+
+    await user.click(screen.getByRole("button", { name: "Revise this plan" }));
+    const form = screen.getByRole("form", { name: "Revise this plan" });
+    await user.clear(within(form).getByLabelText("New target weeks"));
+    await user.type(within(form).getByLabelText("New target weeks"), "6");
+    await user.clear(within(form).getByLabelText("New learning goal"));
+    await user.type(within(form).getByLabelText("New learning goal"), "Deploy to Runtime");
+    await user.click(within(form).getByRole("button", { name: "Save new version" }));
+
+    expect(api.revisePlan).toHaveBeenCalledWith("plan-1", {
+      expected_version: 1,
+      target_weeks: 6,
+      goal: "Deploy to Runtime"
+    });
+  });
+
+  it("explains a conflict and reloads the latest version", async () => {
+    const user = await openWithPlan();
+    vi.mocked(api.revisePlan).mockRejectedValue(
+      new api.PlanConflictError("This plan changed. Reload to see the latest version.", 2)
+    );
+
+    await user.click(screen.getByRole("button", { name: "Revise this plan" }));
+    await user.type(screen.getByLabelText("Reason (optional)"), "x");
+    await user.click(screen.getByRole("button", { name: "Save new version" }));
+
+    expect(await screen.findByText("This plan changed. Reload to see the latest version.")).toBeInTheDocument();
+    vi.mocked(api.getPlan).mockResolvedValue(revised);
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    expect(await screen.findByText("Version 2 · active")).toBeInTheDocument();
+  });
+
+  it("explains any other revision failure", async () => {
+    const user = await openWithPlan();
+    vi.mocked(api.revisePlan).mockRejectedValue(new Error("down"));
+
+    await user.click(screen.getByRole("button", { name: "Revise this plan" }));
+    await user.type(screen.getByLabelText("Reason (optional)"), "x");
+    await user.click(screen.getByRole("button", { name: "Save new version" }));
+
+    expect(await screen.findByText("The plan could not be revised. Please try again.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save new version" })).toBeEnabled();
+  });
+
+  it("shows goal changes, unknown minutes and a reason-only revision", async () => {
+    localStorage.setItem("activePlanId", plan.plan_id);
+    vi.mocked(api.getPlan).mockResolvedValue({
+      ...revised,
+      reason: null,
+      what_changed: {
+        constraints: [
+          { field: "goal", before: "A", after: "B" },
+          { field: "target_weeks", before: "8", after: "6" }
+        ],
+        topics: [{ topic_id: "bedrock-models", before: 480, after: null }],
+        frozen_topics: []
+      }
+    });
+    render(<Page />);
+
+    const changes = await screen.findByRole("region", { name: "What changed in version 2" });
+    expect(within(changes).getByText("Goal: A → B")).toBeInTheDocument();
+    expect(within(changes).getByText("Target weeks: 8 → 6")).toBeInTheDocument();
+    expect(within(changes).getByText("Bedrock Models: 480 → — min")).toBeInTheDocument();
+    expect(within(changes).queryByText(/Reason:/)).not.toBeInTheDocument();
+    expect(within(changes).queryByText(/Kept as done/)).not.toBeInTheDocument();
+  });
+
+  it("says when a revision changed no minutes", async () => {
+    localStorage.setItem("activePlanId", plan.plan_id);
+    vi.mocked(api.getPlan).mockResolvedValue({
+      ...revised,
+      what_changed: { constraints: [], topics: [], frozen_topics: [] }
+    });
+    render(<Page />);
+
+    expect(await screen.findByText("Re-planned with your reason; no minutes changed.")).toBeInTheDocument();
+  });
+
+  it("opens an older version read-only and goes back to the latest", async () => {
+    localStorage.setItem("activePlanId", plan.plan_id);
+    vi.mocked(api.getPlan).mockResolvedValue(revised);
+    vi.mocked(api.listVersions).mockResolvedValue(history);
+    vi.mocked(api.getVersion).mockResolvedValue({ ...plan, latest_version: 2 });
+    const user = userEvent.setup();
+    render(<Page />);
+    await screen.findByText("Version 2 · active");
+
+    await user.click(screen.getByRole("button", { name: "Version history" }));
+    const list = await screen.findByRole("list", { name: "Versions of this plan" });
+    expect(api.listVersions).toHaveBeenCalledWith("plan-1");
+    expect(within(list).getByRole("button", { name: /Version 2 .* Less time now/ })).toHaveAttribute(
+      "aria-current",
+      "true"
+    );
+    await user.click(within(list).getByRole("button", { name: /Version 1/ }));
+
+    expect(api.getVersion).toHaveBeenCalledWith("plan-1", 1);
+    expect(await screen.findByText("You are viewing version 1 of 2 (read-only).")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Progress for Agent Fundamentals")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Not started").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Revise this plan" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "What should I study next?" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Back to the latest version" }));
+    expect(await screen.findByText("Version 2 · active")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revise this plan" })).toBeInTheDocument();
+  });
+
+  it("picking the latest version in history leaves the read-only view", async () => {
+    localStorage.setItem("activePlanId", plan.plan_id);
+    vi.mocked(api.getPlan).mockResolvedValue(revised);
+    vi.mocked(api.listVersions).mockResolvedValue(history);
+    vi.mocked(api.getVersion).mockResolvedValue({ ...plan, latest_version: 2 });
+    const user = userEvent.setup();
+    render(<Page />);
+    await screen.findByText("Version 2 · active");
+    await user.click(screen.getByRole("button", { name: "Version history" }));
+    const list = await screen.findByRole("list", { name: "Versions of this plan" });
+    await user.click(within(list).getByRole("button", { name: /Version 1/ }));
+    await screen.findByText("You are viewing version 1 of 2 (read-only).");
+
+    await user.click(within(screen.getByRole("list", { name: "Versions of this plan" })).getByRole("button", { name: /Version 2/ }));
+
+    await waitFor(() => expect(screen.queryByText(/read-only/)).not.toBeInTheDocument());
+    expect(api.getVersion).toHaveBeenCalledTimes(1);
+  });
+
+  it("explains when the history or a version cannot be loaded", async () => {
+    localStorage.setItem("activePlanId", plan.plan_id);
+    vi.mocked(api.getPlan).mockResolvedValue(revised);
+    const user = userEvent.setup();
+    render(<Page />);
+    await screen.findByText("Version 2 · active");
+    vi.mocked(api.listVersions).mockRejectedValueOnce(new Error("down"));
+
+    await user.click(screen.getByRole("button", { name: "Version history" }));
+    expect(await screen.findByText("The version history could not be loaded.")).toBeInTheDocument();
+
+    vi.mocked(api.listVersions).mockResolvedValue(history);
+    vi.mocked(api.getVersion).mockRejectedValue(new Error("down"));
+    await user.click(screen.getByRole("button", { name: "Version history" }));
+    const list = await screen.findByRole("list", { name: "Versions of this plan" });
+    expect(screen.queryByText("The version history could not be loaded.")).not.toBeInTheDocument();
+    await user.click(within(list).getByRole("button", { name: /Version 1/ }));
+    expect(await screen.findByText("That version could not be opened.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Version history" }));
+    expect(screen.queryByRole("list", { name: "Versions of this plan" })).not.toBeInTheDocument();
   });
 });

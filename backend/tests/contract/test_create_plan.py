@@ -71,7 +71,7 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
             "source": "agent",
             "provider": "fake",
             "model_id": "fake-explainer-v1",
-            "prompt_version": "plan_explainer_v3",
+            "prompt_version": "plan_explainer_v4",
             "latency_ms": body["generation"]["latency_ms"],
             "input_tokens": 0,
             "output_tokens": 0,
@@ -80,6 +80,9 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
             "model_turns": None,
         },
         "created_at": body["created_at"],
+        "latest_version": 1,
+        "reason": None,
+        "what_changed": None,
     }
 
 

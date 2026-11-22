@@ -5,6 +5,7 @@
 #               manage documents and ingestion. Cost: one Retrieve query (fractions of a cent).
 #   AC-08 (4b): the app role may write events to and search our AgentCore Memory, never manage it;
 #               the admin role may not touch it. Cost: one 12 KB event and one retrieval (< $0.001).
+#   AC-08 (4c): the app role may update items in its own table (the version pointer), no other.
 set -euo pipefail
 
 project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -63,6 +64,19 @@ query_learner_plans() {
     --key-condition-expression "GSI1PK = :pk" \
     --expression-attribute-values '{":pk":{"S":"LEARNER#least-privilege-probe"}}' --query Count
 }
+# UpdateItem on a key that does not exist, guarded by attribute_exists: an allowed role gets
+# ConditionalCheckFailedException and nothing is ever written; a denied role gets AccessDenied.
+update_item() {
+  if output="$(aws dynamodb update-item --region "$region" --table-name "$1" \
+    --key '{"PK":{"S":"PLAN#least-privilege-probe"},"SK":{"S":"META"}}' \
+    --update-expression "SET latest_version = :v" --condition-expression "attribute_exists(PK)" \
+    --expression-attribute-values '{":v":{"N":"2"}}' 2>&1)" \
+    || grep -q "ConditionalCheckFailedException" <<<"$output"; then
+    return 0
+  fi
+  echo "$output"
+  return 1
+}
 probe_actor="least-privilege-probe"
 create_event() {
   aws bedrock-agentcore create-event --region "$region" --memory-id "$memory" \
@@ -100,6 +114,9 @@ expect_denied "app: upload a document" \
   aws s3api put-object --bucket "$bucket" --key "probe/least-privilege.txt" --body "$probe_file"
 expect_denied "app: start an ingestion" aws bedrock-agent start-ingestion-job --region "$region" \
   --knowledge-base-id "$knowledge_base" --data-source-id "$data_source"
+expect_allowed "app: update an item in its table (no write: condition fails)" \
+  update_item study-planner
+expect_denied "app: update an item in another table" update_item some-other-table
 expect_allowed "app: write an event to the learner memory" create_event
 expect_allowed "app: search the learner memory" retrieve_memories
 expect_denied "app: delete a memory resource" delete_memory

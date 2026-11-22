@@ -153,3 +153,52 @@ button.link {
 .forget .note {
   flex: 1 1 100%;
 }
+
+/* Slice 4c: revisions and version history */
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-start;
+  margin: 0 0 1rem;
+}
+
+.revise {
+  flex: 1 1 100%;
+  padding: 1rem;
+  border: 1px solid #c9d7e8;
+  border-radius: 0.75rem;
+}
+
+.revise .actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.what-changed {
+  margin: 0 0 1rem;
+  padding: 1rem;
+  border-left: 4px solid #3b6fb6;
+  background: #f5f9ff;
+}
+
+.what-changed h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.history ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1rem;
+}
+
+.read-only {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: #fff6e0;
+}
+
+.status {
+  margin-left: 0.5rem;
+  font-size: 0.9rem;
+}

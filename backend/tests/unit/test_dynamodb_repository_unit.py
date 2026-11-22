@@ -7,7 +7,7 @@ import pytest
 from botocore.exceptions import ClientError
 
 from study_planner_api.curricula import get_curriculum
-from study_planner_api.domain import PlanRequest, TopicProgress
+from study_planner_api.domain import PlanRequest, StudyPlan, TopicProgress
 from study_planner_api.dynamodb_repository import DynamoDBPlanRepository
 from study_planner_api.planner import create_plan
 
@@ -87,3 +87,23 @@ def test_record_progress_reraises_unexpected_client_error() -> None:
         )
 
     assert raised.value is error
+
+
+def test_create_version_reraises_unexpected_client_error() -> None:
+    """Only a failed version or owner condition maps to VersionConflictError."""
+    client = Mock()
+    error = ClientError(
+        {"Error": {"Code": "InternalServerError", "Message": "busy"}}, "TransactWriteItems"
+    )
+    client.transact_write_items.side_effect = error
+    table = SimpleNamespace(name="plans", meta=SimpleNamespace(client=client))
+    plan = StudyPlan("plan-1", "c", 2, "active", "s", "g", 60, 2, (), learner_id="learner-1")
+
+    with pytest.raises(ClientError) as raised:
+        DynamoDBPlanRepository(table).create_version(plan, expected_version=1)
+
+    assert raised.value is error
+    (transaction,) = client.transact_write_items.call_args.kwargs.values()
+    version_item = transaction[1]["Put"]["Item"]
+    assert "generation" not in version_item and "what_changed" not in version_item
+    assert "reason" not in version_item

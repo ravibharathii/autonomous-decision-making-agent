@@ -14,18 +14,23 @@ from botocore.exceptions import ClientError
 
 from study_planner_api.domain import (
     Citation,
+    ConstraintChange,
     GenerationMetadata,
     PlanActivity,
     PlanPage,
     PlanSummary,
+    PlanVersionSummary,
     StudyPlan,
+    TopicMinutesChange,
     TopicProgress,
+    WhatChanged,
 )
 from study_planner_api.repository import (
     PLANS_PAGE_SIZE,
     InvalidCursorError,
     PlanAlreadyExistsError,
     PlanNotFoundError,
+    VersionConflictError,
 )
 from study_planner_api.table_schema import PLANS_BY_LEARNER
 
@@ -96,48 +101,118 @@ class DynamoDBPlanRepository:
                 raise PlanAlreadyExistsError(plan.plan_id) from error
             raise
 
-    def get(self, plan_id: str) -> StudyPlan | None:
-        """Read and reconstruct a complete plan partition."""
+    def _partition(self, plan_id: str) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+        """One strongly consistent Query of the plan's item collection (all versions)."""
         response = self._table.query(
             KeyConditionExpression=Key("PK").eq(f"PLAN#{plan_id}"),
             ConsistentRead=True,
         )
         items = response.get("Items", [])
-        metadata = next((item for item in items if item["SK"] == "META"), None)
+        return next((item for item in items if item["SK"] == "META"), None), items
+
+    def get(self, plan_id: str) -> StudyPlan | None:
+        """Read the plan partition and reconstruct its latest version."""
+        metadata, items = self._partition(plan_id)
         if metadata is None:
             return None
-        activity_items = sorted(
-            (item for item in items if item["entity_type"] == "ACTIVITY"),
-            key=lambda item: item["sequence"],
+        latest = _latest(metadata)
+        return _version(metadata, items, latest, latest)
+
+    def get_version(self, plan_id: str, version: int) -> StudyPlan | None:
+        """Reconstruct one version exactly as it was stored, with today's progress."""
+        metadata, items = self._partition(plan_id)
+        if metadata is None or not 1 <= version <= _latest(metadata):
+            return None
+        return _version(metadata, items, version, _latest(metadata))
+
+    def list_versions(self, plan_id: str) -> tuple[PlanVersionSummary, ...] | None:
+        """Summaries of every version, oldest first."""
+        metadata, items = self._partition(plan_id)
+        if metadata is None:
+            return None
+        sources = [metadata] + sorted(
+            (item for item in items if item["entity_type"] == "VERSION"),
+            key=lambda item: item["version"],
         )
-        return StudyPlan(
-            plan_id=metadata["plan_id"],
-            correlation_id=metadata["correlation_id"],
-            version=_as_int(metadata["version"]),
-            status=metadata["status"],
-            subject_id=metadata["subject_id"],
-            goal=metadata["goal"],
-            weekly_minutes=_as_int(metadata["weekly_minutes"]),
-            target_weeks=_as_int(metadata["target_weeks"]),
-            activities=tuple(
-                PlanActivity(
-                    sequence=_as_int(item["sequence"]),
-                    topic_id=item["topic_id"],
-                    explanation=item.get("explanation"),
-                    suggested_minutes=_optional_int(item.get("suggested_minutes")),
-                    citations=tuple(Citation(**cited) for cited in item.get("citations", [])),
-                )
-                for item in activity_items
-            ),
-            generation=_generation(metadata.get("generation")),
-            learner_id=metadata.get("learner_id"),
-            created_at=metadata.get("created_at"),
-            progress=tuple(
-                TopicProgress(item["topic_id"], item["status"], item["updated_at"])
-                for item in items
-                if item["entity_type"] == "PROGRESS"
-            ),
+        return tuple(
+            PlanVersionSummary(
+                version=_as_int(source["version"]),
+                created_at=source.get("created_at"),
+                reason=source.get("reason"),
+                weekly_minutes=_as_int(source["weekly_minutes"]),
+                target_weeks=_as_int(source["target_weeks"]),
+                goal=source["goal"],
+            )
+            for source in sources
         )
+
+    def create_version(self, plan: StudyPlan, expected_version: int) -> None:
+        """Put the version and its activities and move META.latest_version, all or nothing.
+
+        The pointer moves only if it still equals expected_version (optimistic concurrency) and
+        the plan belongs to the learner; version 1 plans have no pointer yet.
+        """
+        partition_key = f"PLAN#{plan.plan_id}"
+        prefix = _version_key(plan.version)
+        version_item: dict[str, Any] = {
+            "PK": partition_key,
+            "SK": prefix,
+            "entity_type": "VERSION",
+            "version": plan.version,
+            "correlation_id": plan.correlation_id,
+            "goal": plan.goal,
+            "weekly_minutes": plan.weekly_minutes,
+            "target_weeks": plan.target_weeks,
+            "created_at": plan.created_at,
+        }
+        if plan.reason is not None:
+            version_item["reason"] = plan.reason
+        if plan.generation is not None:
+            version_item["generation"] = dict(plan.generation.__dict__)
+        if plan.what_changed is not None:
+            version_item["what_changed"] = _what_changed_item(plan.what_changed)
+        pointer = "latest_version = :expected"
+        if expected_version == 1:
+            pointer = f"(attribute_not_exists(latest_version) OR {pointer})"
+        transaction: list[dict[str, Any]] = [
+            {
+                "Update": {
+                    "TableName": self._table.name,
+                    "Key": {"PK": partition_key, "SK": "META"},
+                    "UpdateExpression": "SET latest_version = :version",
+                    "ConditionExpression": f"learner_id = :learner AND {pointer}",
+                    "ExpressionAttributeValues": {
+                        ":version": plan.version,
+                        ":expected": expected_version,
+                        ":learner": plan.learner_id,
+                    },
+                }
+            },
+            {
+                "Put": {
+                    "TableName": self._table.name,
+                    "Item": version_item,
+                    "ConditionExpression": "attribute_not_exists(PK)",
+                }
+            },
+        ]
+        transaction.extend(
+            {
+                "Put": {
+                    "TableName": self._table.name,
+                    "Item": _activity_item(
+                        partition_key, activity, f"{prefix}#", "VERSION_ACTIVITY"
+                    ),
+                }
+            }
+            for activity in plan.activities
+        )
+        try:
+            self._table.meta.client.transact_write_items(TransactItems=transaction)
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "TransactionCanceledException":
+                raise VersionConflictError(plan.plan_id) from error
+            raise
 
     def list_by_learner(
         self, learner_id: str, cursor: str | None = None, limit: int = PLANS_PAGE_SIZE
@@ -242,11 +317,13 @@ def table_factory(env: Mapping[str, str]) -> Callable[[], Any]:
     raise RepositoryConfigurationError(f"DATA_BACKEND must be local or aws; got '{backend}'")
 
 
-def _activity_item(partition_key: str, activity: PlanActivity) -> dict[str, Any]:
+def _activity_item(
+    partition_key: str, activity: PlanActivity, prefix: str = "", entity_type: str = "ACTIVITY"
+) -> dict[str, Any]:
     item: dict[str, Any] = {
         "PK": partition_key,
-        "SK": f"ACTIVITY#{activity.sequence:04d}",
-        "entity_type": "ACTIVITY",
+        "SK": f"{prefix}ACTIVITY#{activity.sequence:04d}",
+        "entity_type": entity_type,
         "sequence": activity.sequence,
         "topic_id": activity.topic_id,
     }
@@ -256,6 +333,83 @@ def _activity_item(partition_key: str, activity: PlanActivity) -> dict[str, Any]
     if activity.citations:
         item["citations"] = [dict(citation.__dict__) for citation in activity.citations]
     return item
+
+
+def _version_key(version: int) -> str:
+    return f"V#{version:04d}"
+
+
+def _latest(metadata: dict[str, Any]) -> int:
+    return _as_int(metadata.get("latest_version", 1))
+
+
+def _version(
+    metadata: dict[str, Any], items: list[dict[str, Any]], version: int, latest: int
+) -> StudyPlan:
+    """Version 1 lives in META and ACTIVITY# items; later versions in V#000n items."""
+    if version == 1:
+        source = metadata
+        activity_items = [item for item in items if item["entity_type"] == "ACTIVITY"]
+    else:
+        prefix = _version_key(version)
+        source = next(item for item in items if item["SK"] == prefix)
+        activity_items = [item for item in items if item["SK"].startswith(f"{prefix}#ACTIVITY#")]
+    return StudyPlan(
+        plan_id=metadata["plan_id"],
+        correlation_id=source["correlation_id"],
+        version=_as_int(source["version"]),
+        status=metadata["status"],
+        subject_id=metadata["subject_id"],
+        goal=source["goal"],
+        weekly_minutes=_as_int(source["weekly_minutes"]),
+        target_weeks=_as_int(source["target_weeks"]),
+        activities=tuple(
+            PlanActivity(
+                sequence=_as_int(item["sequence"]),
+                topic_id=item["topic_id"],
+                explanation=item.get("explanation"),
+                suggested_minutes=_optional_int(item.get("suggested_minutes")),
+                citations=tuple(Citation(**cited) for cited in item.get("citations", [])),
+            )
+            for item in sorted(activity_items, key=lambda item: item["sequence"])
+        ),
+        generation=_generation(source.get("generation")),
+        learner_id=metadata.get("learner_id"),
+        created_at=source.get("created_at"),
+        progress=tuple(
+            TopicProgress(item["topic_id"], item["status"], item["updated_at"])
+            for item in items
+            if item["entity_type"] == "PROGRESS"
+        ),
+        reason=source.get("reason"),
+        what_changed=_what_changed(source.get("what_changed")),
+        latest_version=latest,
+    )
+
+
+def _what_changed_item(what: WhatChanged) -> dict[str, Any]:
+    return {
+        "constraints": [dict(change.__dict__) for change in what.constraints],
+        "topics": [dict(change.__dict__) for change in what.topics],
+        "frozen_topics": list(what.frozen_topics),
+    }
+
+
+def _what_changed(item: dict[str, Any] | None) -> WhatChanged | None:
+    if item is None:
+        return None
+    return WhatChanged(
+        constraints=tuple(ConstraintChange(**change) for change in item["constraints"]),
+        topics=tuple(
+            TopicMinutesChange(
+                change["topic_id"],
+                _optional_int(change["before"]),
+                _optional_int(change["after"]),
+            )
+            for change in item["topics"]
+        ),
+        frozen_topics=tuple(item["frozen_topics"]),
+    )
 
 
 def _generation(item: dict[str, Any] | None) -> GenerationMetadata | None:

@@ -87,7 +87,7 @@ resource "aws_iam_role_policy" "app" {
       {
         Sid      = "PlanTableOnly"
         Effect   = "Allow"
-        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:ConditionCheckItem", "dynamodb:DescribeTable"]
+        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query", "dynamodb:ConditionCheckItem", "dynamodb:DescribeTable"]
         Resource = aws_dynamodb_table.plans.arn
       },
       {

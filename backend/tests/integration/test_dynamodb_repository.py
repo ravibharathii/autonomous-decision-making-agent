@@ -87,7 +87,7 @@ def test_repository_atomically_creates_and_reconstructs_plan(
 
     repository.create(plan)
 
-    assert repository.get(plan.plan_id) == plan
+    assert repository.get(plan.plan_id) == replace(plan, latest_version=1)
 
 
 def test_repository_prevents_overwriting_plan_version(
@@ -122,7 +122,7 @@ def test_repository_round_trips_agent_explanations_and_generation_metadata(
 
     repository.create(plan)
 
-    assert repository.get(plan.plan_id) == plan
+    assert repository.get(plan.plan_id) == replace(plan, latest_version=1)
 
 
 def test_repository_round_trips_a_labelled_baseline_with_null_usage(
@@ -138,7 +138,7 @@ def test_repository_round_trips_a_labelled_baseline_with_null_usage(
 
     repository.create(plan)
 
-    assert repository.get(plan.plan_id) == plan
+    assert repository.get(plan.plan_id) == replace(plan, latest_version=1)
 
 
 def test_the_transactional_write_is_traced_as_an_aws_sdk_span(

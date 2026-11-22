@@ -263,8 +263,21 @@ each choice; `DELETE /learner/memory` erases both. Memory `study_planner_learner
 least-privilege 20/20; `./scripts/verify-slice-04b.sh` exit 0 (321 backend, 85 frontend tests at
 100%, 11 Chromium). Cloud: extraction 64 s, a remembered preference changed 104 → 30 minutes,
 about $0.005 per suggestion. Evidence in
-`docs/slices/slice-04b-next-best-activity/implementation-evidence.md`. Next: the Slice 4c
-learning brief and acceptance criteria review.
+`docs/slices/slice-04b-next-best-activity/implementation-evidence.md`.
+
+### Slice 4c — plan revision as new immutable versions: validated by the owner on 2026-11-22
+
+`POST /plans/{id}/revisions` (owner, `expected_version`, changed constraints, optional reason)
+freezes done topics, re-plans the rest with the Slice 3c loop (prompt `plan_explainer_v4`), and
+computes `what_changed` in code. Versions live in the plan partition (`V#000n`,
+`V#000n#ACTIVITY#…`); one `TransactWriteItems` puts them and moves `META.latest_version` only if
+it still equals `expected_version` (409 otherwise). `GET /plans/{id}/versions[/{n}]` for history;
+progress (per topic) and next-activity follow the latest version. Max 20 versions. IAM adds
+`dynamodb:UpdateItem`; least-privilege 22/22; `./scripts/verify-slice-04c.sh` exit 0 (363 backend,
+100 frontend tests at 100%, 13 Chromium). Cloud: concurrent revisions → one 201, one 409; about
+$0.012 per revision. Evidence in
+`docs/slices/slice-04c-plan-revision/implementation-evidence.md`. Next: the Slice 5 learning brief
+and acceptance criteria review.
 
 ## 7. Planned vertical-slice roadmap
 
@@ -385,6 +398,26 @@ Slice 4b status (2026-11-21): validated by the owner.
   - cloud run: a record extracted in 64 s changed a suggestion from 104 to 30 minutes, and forget
     left 0 records and 0 events.
 - **Evidence:** `docs/slices/slice-04b-next-best-activity/implementation-evidence.md`.
+
+Owner decision (2026-11-21): Slice 4c acceptance criteria approved with the defaults:
+- done topics are frozen;
+- at most 20 versions per plan;
+- the reason is optional, up to 280 characters;
+- the goal may change but the subject may not;
+- My plans keeps showing the version 1 goal;
+- each revision writes one memory event.
+
+Documents: `docs/slices/slice-04c-plan-revision/`.
+
+Slice 4c status (2026-11-22): validated by the owner.
+- **What was built:** versions are stored in the plan's partition (`V#000n`, with
+  `META.latest_version`) and written by one conditional transaction.
+- **AWS change:** `dynamodb:UpdateItem` added to the app role.
+- **Verification:**
+  - least privilege 22/22;
+  - `./scripts/verify-slice-04c.sh` exit 0 (363 backend and 100 frontend tests at 100%, 13 Chromium);
+  - cloud run: concurrent revisions gave one 201 and one 409.
+- **Evidence:** `docs/slices/slice-04c-plan-revision/implementation-evidence.md`.
 
 The learner marks progress, asks for a revision, and receives a new immutable plan version. Preserve
 history and explain what changed. Introduce bounded short-term agent memory only when its ownership,

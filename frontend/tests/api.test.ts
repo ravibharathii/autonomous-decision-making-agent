@@ -4,10 +4,14 @@ import {
   createPlan,
   forgetMe,
   getPlan,
+  getVersion,
   learnerId,
   listPlans,
   listSubjects,
+  listVersions,
+  PlanConflictError,
   recordProgress,
+  revisePlan,
   sendFeedback,
   suggestNextActivity,
   type NextActivity,
@@ -29,7 +33,10 @@ const plan: Plan = {
     { sequence: 1, topic_id: "agent-fundamentals", explanation: null, suggested_minutes: null, citations: [], progress_status: "not_started" }
   ],
   generation: null,
-  created_at: "2026-11-21T10:00:00.000Z"
+  created_at: "2026-11-21T10:00:00.000Z",
+  latest_version: 1,
+  reason: null,
+  what_changed: null
 };
 
 afterEach(() => {
@@ -253,5 +260,65 @@ describe("study-plan API client", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
 
     await expect(forgetMe()).rejects.toThrow("Unable to forget");
+  });
+
+  it("revises a plan as this learner", async () => {
+    const revised = { ...plan, version: 2, latest_version: 2, reason: "Less time" };
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(revised), { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      revisePlan("plan-1", { expected_version: 1, weekly_minutes: 120, reason: "Less time" })
+    ).resolves.toEqual(revised);
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8000/plans/plan-1/revisions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Learner-Id": learnerId() },
+      body: JSON.stringify({ expected_version: 1, weekly_minutes: 120, reason: "Less time" })
+    });
+  });
+
+  it("reports a conflicting revision with the current version", async () => {
+    const detail = { message: "This plan changed. Reload to see the latest version.", current_version: 3 };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail }), { status: 409 }))
+    );
+
+    const failure = await revisePlan("plan-1", { expected_version: 1, reason: "x" }).catch((e: unknown) => e);
+
+    expect(failure).toBeInstanceOf(PlanConflictError);
+    expect((failure as PlanConflictError).currentVersion).toBe(3);
+    expect((failure as PlanConflictError).message).toBe(detail.message);
+  });
+
+  it("reports any other revision failure", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 422 })));
+
+    await expect(revisePlan("plan-1", { expected_version: 1 })).rejects.toThrow(
+      "Unable to revise the plan"
+    );
+  });
+
+  it("loads the version history and one version", async () => {
+    const history = [
+      { version: 1, created_at: "2026-11-21T10:00:00.000Z", reason: null, weekly_minutes: 300, target_weeks: 8, goal: "g" }
+    ];
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(history)))
+      .mockResolvedValueOnce(new Response(JSON.stringify(plan)));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(listVersions("plan-1")).resolves.toEqual(history);
+    await expect(getVersion("plan-1", 1)).resolves.toEqual(plan);
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "http://localhost:8000/plans/plan-1/versions");
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "http://localhost:8000/plans/plan-1/versions/1");
+  });
+
+  it("reports history and version failures", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(null, { status: 404 }))));
+
+    await expect(listVersions("plan-1")).rejects.toThrow("Unable to load the version history");
+    await expect(getVersion("plan-1", 9)).rejects.toThrow("Unable to load that version");
   });
 });

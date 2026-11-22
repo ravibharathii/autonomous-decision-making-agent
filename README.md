@@ -188,6 +188,20 @@ hard*, *Not now*, optional note) become AgentCore Memory events; the built-in US
 strategy turns them into long-term records per learner that shape later suggestions.
 **Forget what you know about me** erases them. Progress itself stays in DynamoDB.
 
+## Slice 4c: revise a plan, keep its history
+
+```bash
+./scripts/run-app.sh                    # revisions with the fake explainer and DynamoDB Local
+./scripts/verify-slice-04c.sh           # every offline gate
+```
+
+**Revise this plan** changes minutes per week, weeks or the goal (with an optional reason) and
+creates a new immutable version: finished topics are kept, the rest is re-planned by the agent,
+and the version lists **What changed** (computed by code). **Version history** opens older
+versions read-only. Versions live next to each other in the plan's DynamoDB item collection; one
+conditional transaction moves the `latest_version` pointer, so two revisions of the same version
+can never both win.
+
 ## Working agreement
 
 Each slice is a fully working vertical capability. We validate it before beginning the next slice.

@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from opentelemetry import trace
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.trace import TracerProvider
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from study_planner_api.admin_api import (
     AdminConfigurationError,
@@ -51,6 +51,15 @@ from study_planner_api.repository import (
     PlanAlreadyExistsError,
     PlanNotFoundError,
     PlanRepository,
+    VersionConflictError,
+)
+from study_planner_api.revision import (
+    MAX_VERSIONS,
+    REASON_MAX_LENGTH,
+    NothingLeftError,
+    RevisionChanges,
+    changed_constraints,
+    revise_plan,
 )
 from study_planner_api.telemetry import build_tracer_provider, install_telemetry
 
@@ -114,8 +123,32 @@ class GenerationResponse(BaseModel):
     model_turns: int | None
 
 
+class ConstraintChangeResponse(BaseModel):
+    """One learner constraint a revision changed."""
+
+    field: str
+    before: str
+    after: str
+
+
+class TopicMinutesChangeResponse(BaseModel):
+    """A topic whose suggested minutes changed in a revision."""
+
+    topic_id: str
+    before: int | None
+    after: int | None
+
+
+class WhatChangedResponse(BaseModel):
+    """What a revision changed, computed by code against the previous version."""
+
+    constraints: list[ConstraintChangeResponse]
+    topics: list[TopicMinutesChangeResponse]
+    frozen_topics: list[str]
+
+
 class PlanResponse(BaseModel):
-    """Public representation of a persisted plan."""
+    """Public representation of a persisted plan version."""
 
     plan_id: str
     correlation_id: str
@@ -128,6 +161,43 @@ class PlanResponse(BaseModel):
     activities: list[ActivityResponse]
     generation: GenerationResponse | None
     created_at: str | None
+    latest_version: int
+    reason: str | None
+    what_changed: WhatChangedResponse | None
+
+
+class RevisionRequest(BaseModel):
+    """A learner's request for a new version. Omitted fields keep their current value."""
+
+    expected_version: Annotated[int, Field(ge=1)]
+    weekly_minutes: Annotated[int | None, Field(gt=0)] = None
+    target_weeks: Annotated[int | None, Field(gt=0)] = None
+    goal: Annotated[str | None, Field(min_length=1, max_length=500)] = None
+    reason: Annotated[str | None, Field(max_length=REASON_MAX_LENGTH)] = None
+
+    @field_validator("reason")
+    @classmethod
+    def _blank_reason_is_none(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+
+class VersionSummaryResponse(BaseModel):
+    """One entry in a plan's version history."""
+
+    version: int
+    created_at: str | None
+    reason: str | None
+    weekly_minutes: int
+    target_weeks: int
+    goal: str
+
+
+STALE_VERSION = "This plan changed. Reload to see the latest version."
+CONSTRAINT_WORDS = {
+    "weekly_minutes": "minutes per week",
+    "target_weeks": "target weeks",
+    "goal": "goal",
+}
 
 
 class PlanSummaryResponse(BaseModel):
@@ -256,6 +326,17 @@ def _response(plan: StudyPlan) -> PlanResponse:
         ],
         generation=GenerationResponse(**plan.generation.__dict__) if plan.generation else None,
         created_at=plan.created_at,
+        latest_version=plan.latest_version or plan.version,
+        reason=plan.reason,
+        what_changed=(
+            WhatChangedResponse(
+                constraints=[ConstraintChangeResponse(**c.__dict__) for c in what.constraints],
+                topics=[TopicMinutesChangeResponse(**c.__dict__) for c in what.topics],
+                frozen_topics=list(what.frozen_topics),
+            )
+            if (what := plan.what_changed)
+            else None
+        ),
     )
 
 
@@ -497,6 +578,86 @@ def create_app(
         )
         return Response(status_code=204)
 
+    @application.post("/plans/{plan_id}/revisions", status_code=201, response_model=PlanResponse)
+    def post_revision(
+        plan_id: UUID,
+        payload: RevisionRequest,
+        response: Response,
+        x_learner_id: LearnerHeader = None,
+    ) -> PlanResponse:
+        learner_id = _learner(x_learner_id)
+        current = owned_plan(plan_id, learner_id)
+        changes = RevisionChanges(
+            payload.weekly_minutes, payload.target_weeks, payload.goal, payload.reason
+        )
+        if not changed_constraints(current, changes) and payload.reason is None:
+            raise HTTPException(
+                status_code=422, detail="Change at least one value or give a reason"
+            )
+        with tracer.start_as_current_span("plan.revise") as span:
+            span.set_attribute("revision.from_version", payload.expected_version)
+            span.set_attribute("revision.reason.content", payload.reason or "")
+
+            def conflict(message: str, result: str = "conflict") -> HTTPException:
+                span.set_attribute("revision.result", result)
+                detail = {"message": message, "current_version": current.version}
+                return HTTPException(status_code=409, detail=detail)
+
+            if payload.expected_version != current.version:
+                raise conflict(STALE_VERSION)
+            if current.version >= MAX_VERSIONS:
+                raise conflict(f"This plan has reached {MAX_VERSIONS} versions.", "version_limit")
+            correlation_id = str(uuid4())
+            try:
+                revised = revise_plan(
+                    current,
+                    changes,
+                    get_curriculum(current.subject_id),
+                    plan_explainer,
+                    explain_timeout,
+                    material(),
+                    correlation_id,
+                    _now(),
+                )
+            except NothingLeftError as error:
+                raise conflict(
+                    "Nothing left to re-plan: every topic is done.", "nothing_left"
+                ) from error
+            span.set_attribute("revision.to_version", revised.version)
+            try:
+                plans().create_version(revised, payload.expected_version)
+            except VersionConflictError as error:
+                raise conflict(STALE_VERSION) from error
+            span.set_attribute("revision.result", "created")
+        remember(memory(), learner_id, current.plan_id, MemoryEvent("USER", _revised(revised)))
+        generation = revised.generation
+        assert generation is not None
+        logger.info(
+            "plan_revised plan_id=%s from_version=%s to_version=%s source=%s fallback_reason=%s",
+            revised.plan_id,
+            current.version,
+            revised.version,
+            generation.source,
+            generation.fallback_reason,
+        )
+        response.headers["X-Correlation-ID"] = correlation_id
+        return _traced(_response(revised), response)
+
+    @application.get("/plans/{plan_id}/versions", response_model=list[VersionSummaryResponse])
+    def get_versions(plan_id: UUID) -> list[VersionSummaryResponse]:
+        versions = plans().list_versions(str(plan_id))
+        if versions is None:
+            raise HTTPException(status_code=404, detail="Plan was not found")
+        return [VersionSummaryResponse(**summary.__dict__) for summary in versions]
+
+    @application.get("/plans/{plan_id}/versions/{version}", response_model=PlanResponse)
+    def get_plan_version(plan_id: UUID, version: int, response: Response) -> PlanResponse:
+        plan = plans().get_version(str(plan_id), version)
+        if plan is None:
+            raise HTTPException(status_code=404, detail="Version was not found")
+        response.headers["X-Correlation-ID"] = plan.correlation_id
+        return _traced(_response(plan), response)
+
     @application.get("/plans/{plan_id}", response_model=PlanResponse)
     def get_plan(plan_id: UUID, response: Response) -> PlanResponse:
         plan = plans().get(str(plan_id))
@@ -508,6 +669,20 @@ def create_app(
     if provider is not None:
         FastAPIInstrumentor.instrument_app(application, tracer_provider=provider)
     return application
+
+
+def _revised(plan: StudyPlan) -> str:
+    """The revision as the learner's own words, for the next-activity agent's memory."""
+    text = "I revised my plan."
+    if plan.reason:
+        text += f" Reason: {plan.reason.rstrip('.')}."
+    changes = plan.what_changed.constraints if plan.what_changed else ()
+    if changes:
+        text += " Changes: " + "; ".join(
+            f"{CONSTRAINT_WORDS[c.field]} {c.before} → {c.after}" for c in changes
+        )
+        text += "."
+    return text
 
 
 def _said(suggestion: Suggestion) -> str:

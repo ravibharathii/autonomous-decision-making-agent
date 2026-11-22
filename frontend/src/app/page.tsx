@@ -6,6 +6,7 @@ import {
   createPlan,
   forgetMe,
   getPlan,
+  getVersion,
   listPlans,
   listSubjects,
   recordProgress,
@@ -21,20 +22,15 @@ import {
   type Reaction,
   type Subject
 } from "@/lib/api";
+import { topicLabel } from "@/lib/labels";
+
+import { RevisePanel, VersionHistory, WhatChangedPanel } from "./revision";
 
 const PROGRESS_LABELS: Record<ProgressStatus, string> = {
   not_started: "Not started",
   in_progress: "In progress",
   done: "Done"
 };
-
-
-function topicLabel(topicId: string): string {
-  return topicId
-    .split("-")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
 
 function subjectName(subjects: Subject[], subjectId: string): string {
   return subjects.find((subject) => subject.subject_id === subjectId)?.display_name ?? subjectId;
@@ -270,6 +266,10 @@ export default function Page() {
   const [myPlans, setMyPlans] = useState<PlanSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [plansError, setPlansError] = useState("");
+  // An older version opened from the history: shown read-only until the learner goes back.
+  const [viewing, setViewing] = useState<Plan | null>(null);
+
+  const shown = viewing ?? plan;
 
   useEffect(() => {
     listSubjects()
@@ -317,6 +317,7 @@ export default function Page() {
     getPlan(planId)
       .then((opened) => {
         localStorage.setItem("activePlanId", opened.plan_id);
+        setViewing(null);
         setPlan(opened);
       })
       .catch(() => setError("That plan could not be opened."));
@@ -335,9 +336,17 @@ export default function Page() {
     });
   }
 
+  function openVersion(current: Plan, version: number) {
+    setError("");
+    getVersion(current.plan_id, version)
+      .then(setViewing)
+      .catch(() => setError("That version could not be opened."));
+  }
+
   function handleSubjectChange(nextSubjectId: string) {
     setSubjectId(nextSubjectId);
     setPlan(null);
+    setViewing(null);
     setError("");
     localStorage.removeItem("activePlanId");
   }
@@ -354,6 +363,7 @@ export default function Page() {
         target_weeks: Number(targetWeeks)
       });
       localStorage.setItem("activePlanId", created.plan_id);
+      setViewing(null);
       setPlan(created);
       setMyPlans((current) =>
         current.some((mine) => mine.plan_id === created.plan_id)
@@ -477,43 +487,76 @@ export default function Page() {
         </div>
 
         <section className="panel plan" aria-live="polite">
-          {plan ? (
+          {plan && shown ? (
             <>
               <div className="plan-heading">
                 <div>
-                  <p className="eyebrow">Version {plan.version} · {plan.status}</p>
+                  <p className="eyebrow">Version {shown.version} · {shown.status}</p>
                   <h2>Your study plan</h2>
                 </div>
-                <span>{plan.target_weeks} weeks</span>
+                <span>{shown.target_weeks} weeks</span>
               </div>
-              <p className="subject">Subject: {subjectName(subjects, plan.subject_id)}</p>
-              <p className="goal">{plan.goal}</p>
-              <GenerationLabel generation={plan.generation} />
+              {viewing ? (
+                <p className="read-only">
+                  You are viewing version {viewing.version} of {viewing.latest_version} (read-only).{" "}
+                  <button type="button" className="link" onClick={() => setViewing(null)}>
+                    Back to the latest version
+                  </button>
+                </p>
+              ) : null}
+              <p className="subject">Subject: {subjectName(subjects, shown.subject_id)}</p>
+              <p className="goal">{shown.goal}</p>
+              <GenerationLabel generation={shown.generation} />
+              <WhatChangedPanel plan={shown} />
+              <div className="plan-actions">
+                {viewing ? null : (
+                  <RevisePanel
+                    key={`${plan.plan_id}-${plan.version}`}
+                    plan={plan}
+                    onRevised={(next) => {
+                      setViewing(null);
+                      setPlan(next);
+                    }}
+                    onReload={() => openPlan(plan.plan_id)}
+                  />
+                )}
+                <VersionHistory
+                  key={`history-${plan.plan_id}-${plan.version}`}
+                  plan={plan}
+                  shownVersion={shown.version}
+                  onOpen={(version) => openVersion(plan, version)}
+                  onLatest={() => setViewing(null)}
+                />
+              </div>
               <p className="progress-summary">
-                {plan.activities.filter((a) => a.progress_status === "done").length} of{" "}
-                {plan.activities.length} topics done
+                {shown.activities.filter((a) => a.progress_status === "done").length} of{" "}
+                {shown.activities.length} topics done
               </p>
-              <NextActivityPanel key={plan.plan_id} plan={plan} />
+              {viewing ? null : <NextActivityPanel key={plan.plan_id} plan={plan} />}
               <ol>
-                {plan.activities.map((activity) => (
+                {shown.activities.map((activity) => (
                   <li key={activity.topic_id} id={`topic-${activity.topic_id}`}>
                     <span>{activity.sequence}</span>
                     <div>
                       <strong>{topicLabel(activity.topic_id)}</strong>
-                      <select
-                        className="progress"
-                        aria-label={`Progress for ${topicLabel(activity.topic_id)}`}
-                        value={activity.progress_status}
-                        onChange={(event) =>
-                          changeProgress(plan, activity, event.target.value as ProgressStatus)
-                        }
-                      >
-                        {Object.entries(PROGRESS_LABELS).map(([value, label]) => (
-                          <option key={value} value={value}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
+                      {viewing ? (
+                        <span className="status">{PROGRESS_LABELS[activity.progress_status]}</span>
+                      ) : (
+                        <select
+                          className="progress"
+                          aria-label={`Progress for ${topicLabel(activity.topic_id)}`}
+                          value={activity.progress_status}
+                          onChange={(event) =>
+                            changeProgress(plan, activity, event.target.value as ProgressStatus)
+                          }
+                        >
+                          {Object.entries(PROGRESS_LABELS).map(([value, label]) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       {activity.suggested_minutes ? (
                         <em className="minutes">{activity.suggested_minutes} min</em>
                       ) : null}
@@ -530,7 +573,7 @@ export default function Page() {
                   </li>
                 ))}
               </ol>
-              <p className="correlation">Request reference: {plan.correlation_id}</p>
+              <p className="correlation">Request reference: {shown.correlation_id}</p>
             </>
           ) : (
             <div className="empty-state">

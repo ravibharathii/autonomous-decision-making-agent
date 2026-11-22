@@ -83,7 +83,7 @@ def test_valid_agent_output_produces_an_explained_agent_plan() -> None:
     assert generation is not None
     assert generation.source == "agent"
     assert (generation.provider, generation.model_id) == ("stub", "stub-model")
-    assert generation.prompt_version == PROMPT_VERSION == "plan_explainer_v3"
+    assert generation.prompt_version == PROMPT_VERSION == "plan_explainer_v4"
     assert (generation.input_tokens, generation.output_tokens) == (11, 7)
     assert generation.fallback_reason is None
     assert generation.latency_ms >= 0

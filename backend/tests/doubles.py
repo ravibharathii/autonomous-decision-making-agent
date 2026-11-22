@@ -12,12 +12,19 @@ from study_planner_api.course_material import (
     document_metadata,
     mark_current,
 )
-from study_planner_api.domain import PlanPage, PlanSummary, StudyPlan, TopicProgress
+from study_planner_api.domain import (
+    PlanPage,
+    PlanSummary,
+    PlanVersionSummary,
+    StudyPlan,
+    TopicProgress,
+)
 from study_planner_api.repository import (
     PLANS_PAGE_SIZE,
     InvalidCursorError,
     PlanAlreadyExistsError,
     PlanNotFoundError,
+    VersionConflictError,
 )
 
 LEARNER_ID = "6f1c2b9e-1d2a-4c3b-8e7f-0a1b2c3d4e5f"
@@ -28,15 +35,48 @@ class FakePlanRepository:
     """In-memory plan repository implementing the production contract (list is newest first)."""
 
     def __init__(self) -> None:
-        self.plans: dict[str, StudyPlan] = {}
+        self.plans: dict[str, StudyPlan] = {}  # the latest version, with progress
+        self.history: dict[str, list[StudyPlan]] = {}  # every version, as created
 
     def create(self, plan: StudyPlan) -> None:
         if plan.plan_id in self.plans:
             raise PlanAlreadyExistsError(plan.plan_id)
         self.plans[plan.plan_id] = plan
+        self.history[plan.plan_id] = [plan]
 
     def get(self, plan_id: str) -> StudyPlan | None:
-        return self.plans.get(plan_id)
+        plan = self.plans.get(plan_id)
+        return replace(plan, latest_version=plan.version) if plan else None
+
+    def get_version(self, plan_id: str, version: int) -> StudyPlan | None:
+        versions = self.history.get(plan_id, [])
+        if not 1 <= version <= len(versions):
+            return None
+        latest = self.plans[plan_id]
+        return replace(
+            versions[version - 1], progress=latest.progress, latest_version=latest.version
+        )
+
+    def list_versions(self, plan_id: str) -> tuple[PlanVersionSummary, ...] | None:
+        if plan_id not in self.history:
+            return None
+        return tuple(
+            PlanVersionSummary(
+                p.version, p.created_at, p.reason, p.weekly_minutes, p.target_weeks, p.goal
+            )
+            for p in self.history[plan_id]
+        )
+
+    def create_version(self, plan: StudyPlan, expected_version: int) -> None:
+        current = self.plans.get(plan.plan_id)
+        if (
+            current is None
+            or current.learner_id != plan.learner_id
+            or current.version != expected_version
+        ):
+            raise VersionConflictError(plan.plan_id)
+        self.history[plan.plan_id].append(replace(plan, progress=()))
+        self.plans[plan.plan_id] = replace(plan, progress=current.progress)
 
     def list_by_learner(
         self, learner_id: str, cursor: str | None = None, limit: int = PLANS_PAGE_SIZE

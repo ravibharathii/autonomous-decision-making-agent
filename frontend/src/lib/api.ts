@@ -42,6 +42,24 @@ export type Generation = {
   model_turns: number | null;
 };
 
+export type ConstraintChange = {
+  field: "weekly_minutes" | "target_weeks" | "goal";
+  before: string;
+  after: string;
+};
+
+export type TopicMinutesChange = {
+  topic_id: string;
+  before: number | null;
+  after: number | null;
+};
+
+export type WhatChanged = {
+  constraints: ConstraintChange[];
+  topics: TopicMinutesChange[];
+  frozen_topics: string[];
+};
+
 export type Plan = CreatePlanRequest & {
   plan_id: string;
   correlation_id: string;
@@ -50,7 +68,37 @@ export type Plan = CreatePlanRequest & {
   activities: PlanActivity[];
   generation: Generation | null;
   created_at: string | null;
+  latest_version: number;
+  reason: string | null;
+  what_changed: WhatChanged | null;
 };
+
+export type RevisionRequest = {
+  expected_version: number;
+  weekly_minutes?: number;
+  target_weeks?: number;
+  goal?: string;
+  reason?: string;
+};
+
+export type PlanVersionSummary = {
+  version: number;
+  created_at: string | null;
+  reason: string | null;
+  weekly_minutes: number;
+  target_weeks: number;
+  goal: string;
+};
+
+// Someone revised the plan first: the learner must reload before revising again.
+export class PlanConflictError extends Error {
+  constructor(
+    message: string,
+    readonly currentVersion: number
+  ) {
+    super(message);
+  }
+}
 
 export type PlanSummary = {
   plan_id: string;
@@ -200,4 +248,38 @@ export async function forgetMe(): Promise<void> {
   if (!response.ok) {
     throw new Error("Unable to forget what was remembered");
   }
+}
+
+export async function revisePlan(planId: string, request: RevisionRequest): Promise<Plan> {
+  const response = await fetch(`${API_URL}/plans/${planId}/revisions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Learner-Id": learnerId() },
+    body: JSON.stringify(request)
+  });
+  if (response.status === 409) {
+    const { detail } = (await response.json()) as {
+      detail: { message: string; current_version: number };
+    };
+    throw new PlanConflictError(detail.message, detail.current_version);
+  }
+  if (!response.ok) {
+    throw new Error("Unable to revise the plan");
+  }
+  return response.json() as Promise<Plan>;
+}
+
+export async function listVersions(planId: string): Promise<PlanVersionSummary[]> {
+  const response = await fetch(`${API_URL}/plans/${planId}/versions`);
+  if (!response.ok) {
+    throw new Error("Unable to load the version history");
+  }
+  return response.json() as Promise<PlanVersionSummary[]>;
+}
+
+export async function getVersion(planId: string, version: number): Promise<Plan> {
+  const response = await fetch(`${API_URL}/plans/${planId}/versions/${version}`);
+  if (!response.ok) {
+    throw new Error("Unable to load that version");
+  }
+  return response.json() as Promise<Plan>;
 }

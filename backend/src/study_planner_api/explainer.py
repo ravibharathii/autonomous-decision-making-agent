@@ -21,7 +21,7 @@ from study_planner_api.domain import (
     StudyPlan,
 )
 
-PROMPT_VERSION = "plan_explainer_v3"
+PROMPT_VERSION = "plan_explainer_v4"
 
 # Loop limits (Slice 3c). Fixed in code: they cap cost and behaviour, so changing them is a
 # reviewed, tested change recorded with the prompt version.
@@ -118,6 +118,7 @@ class ExplanationRequest:
     topic_ids: tuple[str, ...]
     weekly_minutes: int
     target_weeks: int
+    revision_reason: str | None = None  # Slice 4c: why the learner revised; untrusted
 
 
 @dataclass(frozen=True)
@@ -201,6 +202,7 @@ def explain_plan(
     explainer: PlanExplainer,
     timeout_seconds: float,
     material: Searcher,
+    revision_reason: str | None = None,
 ) -> StudyPlan:
     """Return an agent-explained plan, or the baseline plan labelled with a fallback reason."""
     attributes = {
@@ -209,7 +211,9 @@ def explain_plan(
         "prompt.version": PROMPT_VERSION,
     }
     with tracer.start_as_current_span("plan.explain", attributes=attributes):
-        explained = _explain(plan, curriculum, explainer, timeout_seconds, material)
+        explained = _explain(
+            plan, curriculum, explainer, timeout_seconds, material, revision_reason
+        )
         with tracer.start_as_current_span("plan.validate") as span:
             generation = explained.generation
             assert generation is not None
@@ -234,6 +238,7 @@ def _explain(
     explainer: PlanExplainer,
     timeout_seconds: float,
     material: Searcher,
+    revision_reason: str | None,
 ) -> StudyPlan:
     search = CourseSearch(material, plan.subject_id)
     request = ExplanationRequest(
@@ -242,6 +247,7 @@ def _explain(
         topic_ids=tuple(activity.topic_id for activity in plan.activities),
         weekly_minutes=plan.weekly_minutes,
         target_weeks=plan.target_weeks,
+        revision_reason=revision_reason,
     )
     budget = plan.weekly_minutes * plan.target_weeks
     cancel = threading.Event()

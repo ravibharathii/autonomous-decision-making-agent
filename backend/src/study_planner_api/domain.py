@@ -85,6 +85,33 @@ class TopicProgress:
 
 
 @dataclass(frozen=True)
+class ConstraintChange:
+    """One learner constraint that a revision changed (values as display text)."""
+
+    field: str
+    before: str
+    after: str
+
+
+@dataclass(frozen=True)
+class TopicMinutesChange:
+    """A topic whose suggested minutes differ from the previous version."""
+
+    topic_id: str
+    before: int | None
+    after: int | None
+
+
+@dataclass(frozen=True)
+class WhatChanged:
+    """What a revision changed, computed by code against the previous version."""
+
+    constraints: tuple[ConstraintChange, ...]
+    topics: tuple[TopicMinutesChange, ...]
+    frozen_topics: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class StudyPlan:
     """The authoritative representation of a generated study plan."""
 
@@ -101,6 +128,21 @@ class StudyPlan:
     learner_id: str | None = None
     created_at: str | None = None
     progress: tuple[TopicProgress, ...] = ()
+    reason: str | None = None  # why the learner revised (versions above 1)
+    what_changed: WhatChanged | None = None
+    latest_version: int | None = None  # set when read from storage; None means this version
+
+
+@dataclass(frozen=True)
+class PlanVersionSummary:
+    """One entry in a plan's version history."""
+
+    version: int
+    created_at: str | None
+    reason: str | None
+    weekly_minutes: int
+    target_weeks: int
+    goal: str
 
 
 @dataclass(frozen=True)

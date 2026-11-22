@@ -189,7 +189,7 @@ def test_a_plan_round_trips_its_learner_and_creation_time(
     plan = make_plan(learner(), "2026-11-21T10:00:00.000Z")
     repository.create(plan)
 
-    assert repository.get(plan.plan_id) == plan
+    assert repository.get(plan.plan_id) == replace(plan, latest_version=1)
 
 
 def test_progress_is_recorded_per_topic_and_restored_with_the_plan(
@@ -211,7 +211,7 @@ def test_progress_is_recorded_per_topic_and_restored_with_the_plan(
         TopicProgress(second, "done", "t2"),
     )
     # Recording progress never changes the plan or its activities.
-    assert replace(restored, progress=()) == plan
+    assert replace(restored, progress=()) == replace(plan, latest_version=1)
 
 
 def test_repeating_a_progress_update_is_harmless(repository: DynamoDBPlanRepository) -> None:
