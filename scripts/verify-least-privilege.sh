@@ -55,6 +55,11 @@ converse() {
   aws bedrock-runtime converse --region "$region" --model-id us.anthropic.claude-sonnet-4-6 \
     --messages '[{"role":"user","content":[{"text":"hi"}]}]' --inference-config maxTokens=5
 }
+query_learner_plans() {
+  aws dynamodb query --region "$region" --table-name study-planner --index-name plans-by-learner \
+    --key-condition-expression "GSI1PK = :pk" \
+    --expression-attribute-values '{":pk":{"S":"LEARNER#least-privilege-probe"}}' --query Count
+}
 probe_file="$(mktemp)"
 trap 'rm -f "$probe_file"' EXIT
 echo "least-privilege probe" > "$probe_file"
@@ -66,6 +71,9 @@ expect_denied "app: unapproved model Claude Sonnet 4.6" converse
 expect_denied "app: another DynamoDB table" \
   aws dynamodb describe-table --region "$region" --table-name some-other-table
 expect_denied "app: listing all tables" aws dynamodb list-tables --region "$region"
+expect_allowed "app: Query the plans-by-learner index" query_learner_plans
+expect_denied "app: Scan the plan table" \
+  aws dynamodb scan --region "$region" --table-name study-planner --max-items 1
 expect_allowed "app: Retrieve from our Knowledge Base" retrieve "$knowledge_base"
 expect_denied "app: Retrieve from another Knowledge Base" retrieve "$other_knowledge_base"
 expect_denied "app: upload a document" \
@@ -81,5 +89,6 @@ expect_denied "admin: Retrieve from our Knowledge Base" retrieve "$knowledge_bas
 expect_denied "admin: Retrieve from another Knowledge Base" retrieve "$other_knowledge_base"
 expect_denied "admin: read the plan table" \
   aws dynamodb describe-table --region "$region" --table-name study-planner
+expect_denied "admin: Query the plans-by-learner index" query_learner_plans
 
 exit "$failures"

@@ -21,6 +21,30 @@ resource "aws_dynamodb_table" "plans" {
     name = "SK"
     type = "S"
   }
+  attribute {
+    name = "GSI1PK"
+    type = "S"
+  }
+  attribute {
+    name = "GSI1SK"
+    type = "S"
+  }
+
+  # Slice 4a: a learner's plans, newest first. Sparse: only plan items carry GSI1PK/GSI1SK.
+  # Must match backend/src/study_planner_api/table_schema.py (checked by a test).
+  global_secondary_index {
+    name               = "plans-by-learner"
+    projection_type    = "INCLUDE"
+    non_key_attributes = ["plan_id", "subject_id", "goal", "status", "created_at"]
+    key_schema {
+      attribute_name = "GSI1PK"
+      key_type       = "HASH"
+    }
+    key_schema {
+      attribute_name = "GSI1SK"
+      key_type       = "RANGE"
+    }
+  }
 
   point_in_time_recovery {
     enabled = true
@@ -65,6 +89,12 @@ resource "aws_iam_role_policy" "app" {
         Effect   = "Allow"
         Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:ConditionCheckItem", "dynamodb:DescribeTable"]
         Resource = aws_dynamodb_table.plans.arn
+      },
+      {
+        Sid      = "QueryPlanTableIndexesOnly"
+        Effect   = "Allow"
+        Action   = ["dynamodb:Query"]
+        Resource = "${aws_dynamodb_table.plans.arn}/index/*"
       },
       {
         Sid      = "SearchCourseMaterialOnly"

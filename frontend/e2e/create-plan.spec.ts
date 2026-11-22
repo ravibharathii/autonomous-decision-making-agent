@@ -15,7 +15,7 @@ test("creates and restores a persisted study plan", async ({ page }) => {
 
   await expect(page.getByRole("heading", { name: "Your study plan" })).toBeVisible();
   await expect(page.getByText(requestReference ?? "missing request reference")).toBeVisible();
-  await expect(page.getByText("Build an observable AgentCore portfolio project")).toBeVisible();
+  await expect(page.locator(".plan .goal")).toHaveText("Build an observable AgentCore portfolio project");
 });
 
 test("blocks invalid time constraints in the browser", async ({ page }) => {

@@ -5,12 +5,23 @@ import { FormEvent, useEffect, useState } from "react";
 import {
   createPlan,
   getPlan,
+  listPlans,
   listSubjects,
+  recordProgress,
   type Citation,
   type Generation,
   type Plan,
+  type PlanActivity,
+  type PlanSummary,
+  type ProgressStatus,
   type Subject
 } from "@/lib/api";
+
+const PROGRESS_LABELS: Record<ProgressStatus, string> = {
+  not_started: "Not started",
+  in_progress: "In progress",
+  done: "Done"
+};
 
 
 function topicLabel(topicId: string): string {
@@ -53,6 +64,25 @@ function Sources({ topic, citations }: { topic: string; citations: Citation[] })
   );
 }
 
+function summaryOf(plan: Plan): PlanSummary {
+  return {
+    plan_id: plan.plan_id,
+    subject_id: plan.subject_id,
+    goal: plan.goal,
+    status: plan.status,
+    created_at: plan.created_at ?? ""
+  };
+}
+
+function withStatus(plan: Plan, topicId: string, status: ProgressStatus): Plan {
+  return {
+    ...plan,
+    activities: plan.activities.map((activity) =>
+      activity.topic_id === topicId ? { ...activity, progress_status: status } : activity
+    )
+  };
+}
+
 function GenerationLabel({ generation }: { generation: Generation | null }) {
   if (!generation) {
     return null;
@@ -77,6 +107,9 @@ export default function Page() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [myPlans, setMyPlans] = useState<PlanSummary[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [plansError, setPlansError] = useState("");
 
   useEffect(() => {
     listSubjects()
@@ -96,6 +129,51 @@ export default function Page() {
       .then(setPlan)
       .catch(() => setError("The saved plan could not be loaded. Create a new plan."));
   }, []);
+
+  useEffect(() => {
+    listPlans()
+      .then((page) => {
+        // Keep a plan created meanwhile: the index behind this list is eventually consistent.
+        setMyPlans((current) => [
+          ...current.filter((mine) => !page.plans.some((listed) => listed.plan_id === mine.plan_id)),
+          ...page.plans
+        ]);
+        setNextCursor(page.next_cursor);
+      })
+      .catch(() => setPlansError("Your plans could not be loaded. Refresh the page to try again."));
+  }, []);
+
+  function loadMorePlans(cursor: string) {
+    listPlans(cursor)
+      .then((page) => {
+        setMyPlans((current) => [...current, ...page.plans]);
+        setNextCursor(page.next_cursor);
+      })
+      .catch(() => setPlansError("Your plans could not be loaded. Refresh the page to try again."));
+  }
+
+  function openPlan(planId: string) {
+    setError("");
+    getPlan(planId)
+      .then((opened) => {
+        localStorage.setItem("activePlanId", opened.plan_id);
+        setPlan(opened);
+      })
+      .catch(() => setError("That plan could not be opened."));
+  }
+
+  function changeProgress(current: Plan, activity: PlanActivity, status: ProgressStatus) {
+    const previous = activity.progress_status;
+    setError("");
+    setPlan(withStatus(current, activity.topic_id, status));
+    recordProgress(current.plan_id, activity.topic_id, status).catch(() => {
+      // Put the old status back only if the learner is still looking at the same plan.
+      setPlan((shown) =>
+        shown?.plan_id === current.plan_id ? withStatus(shown, activity.topic_id, previous) : shown
+      );
+      setError("Your progress could not be saved. Please try again.");
+    });
+  }
 
   function handleSubjectChange(nextSubjectId: string) {
     setSubjectId(nextSubjectId);
@@ -117,6 +195,11 @@ export default function Page() {
       });
       localStorage.setItem("activePlanId", created.plan_id);
       setPlan(created);
+      setMyPlans((current) =>
+        current.some((mine) => mine.plan_id === created.plan_id)
+          ? current
+          : [summaryOf(created), ...current]
+      );
     } catch {
       setError("The plan could not be created. Please try again.");
     } finally {
@@ -135,66 +218,102 @@ export default function Page() {
       </header>
 
       <div className="workspace">
-        <section className="panel" aria-labelledby="plan-form-title">
-          <h2 id="plan-form-title">Create your plan</h2>
-          <form onSubmit={handleSubmit}>
-            <label>
-              Subject
-              <select
-                value={subjectId}
-                onChange={(event) => handleSubjectChange(event.target.value)}
-                disabled={loading}
-                required
-              >
-                {subjects.map((subject) => (
-                  <option key={subject.subject_id} value={subject.subject_id}>
-                    {subject.display_name}
-                  </option>
+        <div className="sidebar">
+          <section className="panel" aria-labelledby="plan-form-title">
+            <h2 id="plan-form-title">Create your plan</h2>
+            <form onSubmit={handleSubmit}>
+              <label>
+                Subject
+                <select
+                  value={subjectId}
+                  onChange={(event) => handleSubjectChange(event.target.value)}
+                  disabled={loading}
+                  required
+                >
+                  {subjects.map((subject) => (
+                    <option key={subject.subject_id} value={subject.subject_id}>
+                      {subject.display_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                Learning goal
+                <textarea
+                  value={goal}
+                  onChange={(event) => setGoal(event.target.value)}
+                  maxLength={500}
+                  required
+                  rows={3}
+                />
+              </label>
+
+              <div className="field-row">
+                <label>
+                  Minutes per week
+                  <input
+                    type="number"
+                    min="1"
+                    value={weeklyMinutes}
+                    onChange={(event) => setWeeklyMinutes(event.target.value)}
+                    required
+                  />
+                </label>
+                <label>
+                  Target weeks
+                  <input
+                    type="number"
+                    min="1"
+                    value={targetWeeks}
+                    onChange={(event) => setTargetWeeks(event.target.value)}
+                    required
+                  />
+                </label>
+              </div>
+
+              <button type="submit" disabled={loading || !subjectId}>
+                {loading ? "Creating plan…" : "Create study plan"}
+              </button>
+            </form>
+            {subjectsError ? <p role="alert" className="error">{subjectsError}</p> : null}
+            {error ? <p role="alert" className="error">{error}</p> : null}
+          </section>
+
+          <section className="panel my-plans" aria-labelledby="my-plans-title">
+            <h2 id="my-plans-title">My plans</h2>
+            <p className="note">
+              Plans made in this browser. This is not a sign-in: the list is tied to this browser only.
+            </p>
+            {myPlans.length > 0 ? (
+              <ul aria-labelledby="my-plans-title">
+                {myPlans.map((mine) => (
+                  <li key={mine.plan_id}>
+                    <button
+                      type="button"
+                      className={plan?.plan_id === mine.plan_id ? "current" : undefined}
+                      onClick={() => openPlan(mine.plan_id)}
+                    >
+                      <strong>{mine.goal}</strong>
+                      <small>
+                        {subjectName(subjects, mine.subject_id)}
+                        {mine.created_at ? ` · ${new Date(mine.created_at).toLocaleDateString()}` : ""}
+                      </small>
+                    </button>
+                  </li>
                 ))}
-              </select>
-            </label>
-
-            <label>
-              Learning goal
-              <textarea
-                value={goal}
-                onChange={(event) => setGoal(event.target.value)}
-                maxLength={500}
-                required
-                rows={3}
-              />
-            </label>
-
-            <div className="field-row">
-              <label>
-                Minutes per week
-                <input
-                  type="number"
-                  min="1"
-                  value={weeklyMinutes}
-                  onChange={(event) => setWeeklyMinutes(event.target.value)}
-                  required
-                />
-              </label>
-              <label>
-                Target weeks
-                <input
-                  type="number"
-                  min="1"
-                  value={targetWeeks}
-                  onChange={(event) => setTargetWeeks(event.target.value)}
-                  required
-                />
-              </label>
-            </div>
-
-            <button type="submit" disabled={loading || !subjectId}>
-              {loading ? "Creating plan…" : "Create study plan"}
-            </button>
-          </form>
-          {subjectsError ? <p role="alert" className="error">{subjectsError}</p> : null}
-          {error ? <p role="alert" className="error">{error}</p> : null}
-        </section>
+              </ul>
+            ) : plansError ? null : (
+              <p className="note">No plans yet</p>
+            )}
+            {nextCursor ? (
+              <button type="button" className="secondary" onClick={() => loadMorePlans(nextCursor)}>
+                Show more plans
+              </button>
+            ) : null}
+            {plansError ? <p role="alert" className="error">{plansError}</p> : null}
+          </section>
+        </div>
 
         <section className="panel plan" aria-live="polite">
           {plan ? (
@@ -209,12 +328,30 @@ export default function Page() {
               <p className="subject">Subject: {subjectName(subjects, plan.subject_id)}</p>
               <p className="goal">{plan.goal}</p>
               <GenerationLabel generation={plan.generation} />
+              <p className="progress-summary">
+                {plan.activities.filter((a) => a.progress_status === "done").length} of{" "}
+                {plan.activities.length} topics done
+              </p>
               <ol>
                 {plan.activities.map((activity) => (
                   <li key={activity.topic_id}>
                     <span>{activity.sequence}</span>
                     <div>
                       <strong>{topicLabel(activity.topic_id)}</strong>
+                      <select
+                        className="progress"
+                        aria-label={`Progress for ${topicLabel(activity.topic_id)}`}
+                        value={activity.progress_status}
+                        onChange={(event) =>
+                          changeProgress(plan, activity, event.target.value as ProgressStatus)
+                        }
+                      >
+                        {Object.entries(PROGRESS_LABELS).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
                       {activity.suggested_minutes ? (
                         <em className="minutes">{activity.suggested_minutes} min</em>
                       ) : null}

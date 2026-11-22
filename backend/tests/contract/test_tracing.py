@@ -7,20 +7,9 @@ from fastapi.testclient import TestClient
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from study_planner_api.domain import StudyPlan
 from study_planner_api.main import PlanResponse, _traced, create_app
 from study_planner_api.telemetry import build_tracer_provider
-
-
-class MemoryRepository:
-    def __init__(self) -> None:
-        self.plans: dict[str, StudyPlan] = {}
-
-    def create(self, plan: StudyPlan) -> None:
-        self.plans[plan.plan_id] = plan
-
-    def get(self, plan_id: str) -> StudyPlan | None:
-        return self.plans.get(plan_id)
+from tests.doubles import LEARNER_HEADERS, FakePlanRepository
 
 REQUEST = {
     "subject_id": "aws-bedrock-agentcore",
@@ -114,7 +103,9 @@ def test_retrieving_a_plan_is_traced_with_its_response_body(
 def test_an_unreachable_collector_never_blocks_plan_creation() -> None:
     provider = build_tracer_provider({"OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:9"})
     assert provider is not None
-    with TestClient(create_app(MemoryRepository(), tracer_provider=provider)) as client:
+    with TestClient(
+        create_app(FakePlanRepository(), tracer_provider=provider), headers=LEARNER_HEADERS
+    ) as client:
         started = time.perf_counter()
         response = client.post("/plans", json=REQUEST)
         elapsed = time.perf_counter() - started
@@ -136,6 +127,7 @@ def test_no_trace_header_is_added_when_no_trace_is_active() -> None:
         target_weeks=1,
         activities=[],
         generation=None,
+        created_at=None,
     )
     response = Response()
 
@@ -150,7 +142,7 @@ def test_pending_spans_are_flushed_when_the_app_shuts_down() -> None:
     flushed: list[bool] = []
     provider.force_flush = lambda timeout_millis=30000: flushed.append(True) or True  # type: ignore[method-assign]
 
-    with TestClient(create_app(MemoryRepository(), tracer_provider=provider)):
+    with TestClient(create_app(FakePlanRepository(), tracer_provider=provider)):
         assert flushed == []
 
     assert flushed == [True]

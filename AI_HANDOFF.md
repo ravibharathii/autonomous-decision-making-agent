@@ -229,8 +229,18 @@ fixes the subject and the 5-result limit, hooks cap 4 model turns and 3 searches
 `explainer.py`), and every citation must be a chunk returned in that run. Activities show their
 sources. `./scripts/verify-slice-03c.sh` exit 0 (206 backend, 50 frontend tests at 100%, 7
 Chromium tests). Haiku: 4 of 4 cited plans, about $0.0136 per plan. Evidence in
-`docs/slices/slice-03c-agentic-loop/implementation-evidence.md`. Next: the Slice 4 learning brief
-and acceptance criteria review.
+`docs/slices/slice-03c-agentic-loop/implementation-evidence.md`.
+
+### Slice 4a — a learner's plans and progress: validated by the owner on 2026-11-21
+
+The browser keeps an anonymous learner UUID (`X-Learner-Id`; identification, not authentication).
+`GET /plans` lists the learner's plans newest first, 20 per page, by a Query on the sparse GSI
+`plans-by-learner` with a checked cursor; `PUT /plans/{id}/progress/{topic}` writes a
+`PROGRESS#<topic>` item in a transaction conditioned on the plan's owner. The UI shows My plans,
+a status per topic and "N of M topics done". `./scripts/verify-slice-04a.sh` exit 0 (248 backend,
+69 frontend tests at 100%, 9 Chromium); least-privilege 16/16. Evidence in
+`docs/slices/slice-04a-learner-plans-progress/implementation-evidence.md`. Next: the Slice 4b
+learning brief and acceptance criteria review.
 
 ## 7. Planned vertical-slice roadmap
 
@@ -319,6 +329,19 @@ cites what it used; the plan shows the sources.
 - Every tool call and retrieval is visible in the traces from the first run.
 
 ### Slice 4 — learner progress and plan revision
+
+Owner decision (2026-11-21): Slice 4 is split into 4a (anonymous learner ID, plans list via the
+`plans-by-learner` GSI, progress per topic; no model), 4b (the next-best-activity decision agent
+with AgentCore Memory, reading recorded progress) and 4c (plan revision as new immutable versions
+with what changed). Slice 4a documents: `docs/slices/slice-04a-learner-plans-progress/`.
+
+Owner decision (2026-11-21): "plans by learner" uses a GSI (`plans-by-learner`), not a second
+learner item per plan, to learn indexes; the GSI's eventual consistency is accepted.
+
+Slice 4a status (2026-11-21): validated by the owner. GSI applied to AWS (in place,
+8 min 26 s); least-privilege 16/16; `./scripts/verify-slice-04a.sh` exit 0 (248 backend, 69
+frontend tests at 100%, 9 Chromium). Evidence in
+`docs/slices/slice-04a-learner-plans-progress/implementation-evidence.md`.
 
 The learner marks progress, asks for a revision, and receives a new immutable plan version. Preserve
 history and explain what changed. Introduce bounded short-term agent memory only when its ownership,

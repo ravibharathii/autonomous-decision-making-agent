@@ -34,6 +34,16 @@ main {
 
 .workspace { display: grid; grid-template-columns: minmax(300px, .8fr) minmax(340px, 1.2fr); gap: 24px; align-items: start; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 28px; box-shadow: 0 18px 50px rgb(23 35 28 / 7%); }
+.sidebar { display: grid; gap: 24px; }
+.note { margin: 0 0 12px; color: var(--muted); font-size: .85rem; }
+.my-plans h2 { margin-top: 0; }
+.my-plans ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.my-plans li button { width: 100%; display: grid; gap: 3px; text-align: left; background: var(--surface); color: var(--ink); border: 1px solid var(--line); padding: 11px 13px; font-weight: 600; }
+.my-plans li button.current { border-color: var(--accent); background: var(--accent-soft); }
+.my-plans small { color: var(--muted); font-weight: 450; }
+button.secondary { background: var(--accent-soft); color: var(--accent); }
+.progress-summary { margin: 0 0 10px; color: var(--accent); font-size: .85rem; font-weight: 750; }
+select.progress { width: auto; margin-left: 10px; padding: 4px 8px; font-size: .8rem; }
 .panel h2 { margin: 0 0 22px; font-size: 1.35rem; }
 form { display: grid; gap: 18px; }
 label { display: grid; gap: 7px; color: var(--muted); font-size: .88rem; font-weight: 650; }

@@ -4,10 +4,12 @@ import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated, Any, cast
+from dataclasses import replace
+from datetime import UTC, datetime
+from typing import Annotated, Any, Literal, cast
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, Header, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from opentelemetry import trace
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
@@ -23,13 +25,18 @@ from study_planner_api.admin_api import (
 from study_planner_api.course_material import CourseMaterialService
 from study_planner_api.course_material_backend import course_material_factory
 from study_planner_api.curricula import CurriculumNotFoundError, get_curriculum, list_curricula
-from study_planner_api.domain import PlanRequest, StudyPlan
+from study_planner_api.domain import PlanPage, PlanRequest, StudyPlan, TopicProgress
 from study_planner_api.dynamodb_repository import repository_factory, table_factory
 from study_planner_api.explainer import PlanExplainer, explain_plan
 from study_planner_api.logging_config import configure_logging
 from study_planner_api.planner import create_plan
 from study_planner_api.providers import build_explainer, planner_timeout_seconds
-from study_planner_api.repository import PlanAlreadyExistsError, PlanRepository
+from study_planner_api.repository import (
+    InvalidCursorError,
+    PlanAlreadyExistsError,
+    PlanNotFoundError,
+    PlanRepository,
+)
 from study_planner_api.telemetry import build_tracer_provider, install_telemetry
 
 logger = logging.getLogger("study_planner_api")
@@ -74,6 +81,7 @@ class ActivityResponse(BaseModel):
     explanation: str | None
     suggested_minutes: int | None
     citations: list[CitationResponse]
+    progress_status: str
 
 
 class GenerationResponse(BaseModel):
@@ -104,9 +112,70 @@ class PlanResponse(BaseModel):
     target_weeks: int
     activities: list[ActivityResponse]
     generation: GenerationResponse | None
+    created_at: str | None
+
+
+class PlanSummaryResponse(BaseModel):
+    """One entry in a learner's plan list."""
+
+    plan_id: str
+    subject_id: str
+    goal: str
+    status: str
+    created_at: str
+
+
+class PlanPageResponse(BaseModel):
+    """One page of a learner's plans, newest first."""
+
+    plans: list[PlanSummaryResponse]
+    next_cursor: str | None
+
+
+ProgressStatus = Literal["not_started", "in_progress", "done"]
+
+
+class ProgressRequest(BaseModel):
+    """A learner's status for one topic."""
+
+    status: ProgressStatus
+
+
+class ProgressResponse(BaseModel):
+    """The recorded status for one topic."""
+
+    topic_id: str
+    status: str
+    updated_at: str
+
+
+LearnerHeader = Annotated[str | None, Header(alias="X-Learner-Id")]
+
+
+def _learner(value: str | None) -> str:
+    """The anonymous browser-held learner ID: identification only, not authentication."""
+    try:
+        learner_id = str(UUID(value or ""))
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail="X-Learner-Id must be a UUID") from error
+    # Pseudonymous: recorded in traces (ADR 0003), never in logs.
+    trace.get_current_span().set_attribute("learner.id", learner_id)
+    return learner_id
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _page(page: PlanPage) -> PlanPageResponse:
+    return PlanPageResponse(
+        plans=[PlanSummaryResponse(**summary.__dict__) for summary in page.plans],
+        next_cursor=page.next_cursor,
+    )
 
 
 def _response(plan: StudyPlan) -> PlanResponse:
+    statuses = {progress.topic_id: progress.status for progress in plan.progress}
     return PlanResponse(
         plan_id=plan.plan_id,
         correlation_id=plan.correlation_id,
@@ -123,10 +192,12 @@ def _response(plan: StudyPlan) -> PlanResponse:
                 explanation=activity.explanation,
                 suggested_minutes=activity.suggested_minutes,
                 citations=[CitationResponse(**c.__dict__) for c in activity.citations],
+                progress_status=statuses.get(activity.topic_id, "not_started"),
             )
             for activity in plan.activities
         ],
         generation=GenerationResponse(**plan.generation.__dict__) if plan.generation else None,
+        created_at=plan.created_at,
     )
 
 
@@ -171,8 +242,8 @@ def create_app(
     application.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type", "Authorization"],
+        allow_methods=["GET", "POST", "PUT"],
+        allow_headers=["Content-Type", "Authorization", "X-Learner-Id"],
     )
     application.state.repository = repository
     application.state.course_material = course_material
@@ -197,7 +268,10 @@ def create_app(
         ]
 
     @application.post("/plans", status_code=201, response_model=PlanResponse)
-    def post_plan(payload: CreatePlanRequest, response: Response) -> PlanResponse:
+    def post_plan(
+        payload: CreatePlanRequest, response: Response, x_learner_id: LearnerHeader = None
+    ) -> PlanResponse:
+        learner_id = _learner(x_learner_id)
         correlation_id = str(uuid4())
         request_span = trace.get_current_span()
         request_span.set_attribute("correlation_id", correlation_id)
@@ -219,6 +293,7 @@ def create_app(
         plan = explain_plan(
             baseline, curriculum, plan_explainer, explain_timeout, material=material()
         )
+        plan = replace(plan, learner_id=learner_id, created_at=_now())
         try:
             plans().create(plan)
         except PlanAlreadyExistsError as error:
@@ -244,6 +319,39 @@ def create_app(
             generation.model_turns,
         )
         return _traced(_response(plan), response)
+
+    @application.get("/plans", response_model=PlanPageResponse)
+    def list_plans(
+        cursor: str | None = None, x_learner_id: LearnerHeader = None
+    ) -> PlanPageResponse:
+        learner_id = _learner(x_learner_id)
+        try:
+            return _page(plans().list_by_learner(learner_id, cursor=cursor))
+        except InvalidCursorError as error:
+            raise HTTPException(status_code=400, detail="cursor is not valid") from error
+
+    @application.put("/plans/{plan_id}/progress/{topic_id}", response_model=ProgressResponse)
+    def put_progress(
+        plan_id: UUID, topic_id: str, payload: ProgressRequest, x_learner_id: LearnerHeader = None
+    ) -> ProgressResponse:
+        learner_id = _learner(x_learner_id)
+        plan = plans().get(str(plan_id))
+        if plan is None or plan.learner_id != learner_id:
+            raise HTTPException(status_code=404, detail="Plan was not found")
+        if topic_id not in {activity.topic_id for activity in plan.activities}:
+            raise HTTPException(status_code=404, detail="Topic was not found in this plan")
+        progress = TopicProgress(topic_id, payload.status, _now())
+        try:
+            plans().record_progress(plan.plan_id, learner_id, progress)
+        except PlanNotFoundError as error:
+            raise HTTPException(status_code=404, detail="Plan was not found") from error
+        logger.info(
+            "progress_recorded plan_id=%s topic_id=%s status=%s",
+            plan.plan_id,
+            topic_id,
+            progress.status,
+        )
+        return ProgressResponse(**progress.__dict__)
 
     @application.get("/plans/{plan_id}", response_model=PlanResponse)
     def get_plan(plan_id: UUID, response: Response) -> PlanResponse:

@@ -12,6 +12,61 @@ from study_planner_api.course_material import (
     document_metadata,
     mark_current,
 )
+from study_planner_api.domain import PlanPage, PlanSummary, StudyPlan, TopicProgress
+from study_planner_api.repository import (
+    PLANS_PAGE_SIZE,
+    InvalidCursorError,
+    PlanAlreadyExistsError,
+    PlanNotFoundError,
+)
+
+LEARNER_ID = "6f1c2b9e-1d2a-4c3b-8e7f-0a1b2c3d4e5f"
+LEARNER_HEADERS = {"X-Learner-Id": LEARNER_ID}
+
+
+class FakePlanRepository:
+    """In-memory plan repository implementing the production contract (list is newest first)."""
+
+    def __init__(self) -> None:
+        self.plans: dict[str, StudyPlan] = {}
+
+    def create(self, plan: StudyPlan) -> None:
+        if plan.plan_id in self.plans:
+            raise PlanAlreadyExistsError(plan.plan_id)
+        self.plans[plan.plan_id] = plan
+
+    def get(self, plan_id: str) -> StudyPlan | None:
+        return self.plans.get(plan_id)
+
+    def list_by_learner(
+        self, learner_id: str, cursor: str | None = None, limit: int = PLANS_PAGE_SIZE
+    ) -> PlanPage:
+        mine = sorted(
+            (p for p in self.plans.values() if p.learner_id == learner_id and p.created_at),
+            key=lambda p: f"{p.created_at}#{p.plan_id}",
+            reverse=True,
+        )
+        start = 0
+        if cursor is not None:
+            if not cursor.startswith(f"{learner_id}:") or not cursor.split(":")[1].isdigit():
+                raise InvalidCursorError(cursor)
+            start = int(cursor.split(":")[1])
+        page = mine[start : start + limit]
+        more = start + limit < len(mine)
+        return PlanPage(
+            plans=tuple(
+                PlanSummary(p.plan_id, p.subject_id, p.goal, p.status, str(p.created_at))
+                for p in page
+            ),
+            next_cursor=f"{learner_id}:{start + limit}" if more else None,
+        )
+
+    def record_progress(self, plan_id: str, learner_id: str, progress: TopicProgress) -> None:
+        plan = self.plans.get(plan_id)
+        if plan is None or plan.learner_id != learner_id:
+            raise PlanNotFoundError(plan_id)
+        others = tuple(p for p in plan.progress if p.topic_id != progress.topic_id)
+        self.plans[plan_id] = replace(plan, progress=(*others, progress))
 
 
 class FakeDocumentStore:

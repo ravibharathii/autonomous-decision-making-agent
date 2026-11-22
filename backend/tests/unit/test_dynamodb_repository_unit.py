@@ -7,7 +7,7 @@ import pytest
 from botocore.exceptions import ClientError
 
 from study_planner_api.curricula import get_curriculum
-from study_planner_api.domain import PlanRequest
+from study_planner_api.domain import PlanRequest, TopicProgress
 from study_planner_api.dynamodb_repository import DynamoDBPlanRepository
 from study_planner_api.planner import create_plan
 
@@ -67,5 +67,23 @@ def test_create_reraises_unexpected_client_error() -> None:
 
     with pytest.raises(ClientError) as raised:
         repository.create(plan())
+
+    assert raised.value is error
+
+
+def test_record_progress_reraises_unexpected_client_error() -> None:
+    """Only a failed ownership condition maps to PlanNotFoundError."""
+    client = Mock()
+    error = ClientError(
+        {"Error": {"Code": "ProvisionedThroughputExceededException", "Message": "busy"}},
+        "TransactWriteItems",
+    )
+    client.transact_write_items.side_effect = error
+    table = SimpleNamespace(name="plans", meta=SimpleNamespace(client=client))
+
+    with pytest.raises(ClientError) as raised:
+        DynamoDBPlanRepository(table).record_progress(
+            "plan-1", "learner-1", TopicProgress("agent-fundamentals", "done", "t")
+        )
 
     assert raised.value is error

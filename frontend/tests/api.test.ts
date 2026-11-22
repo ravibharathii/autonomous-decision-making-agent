@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createPlan, getPlan, listSubjects, type Plan } from "@/lib/api";
+import {
+  createPlan,
+  getPlan,
+  learnerId,
+  listPlans,
+  listSubjects,
+  recordProgress,
+  type Plan
+} from "@/lib/api";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const plan: Plan = {
   plan_id: "plan-1",
@@ -12,12 +22,16 @@ const plan: Plan = {
   weekly_minutes: 300,
   target_weeks: 8,
   activities: [
-    { sequence: 1, topic_id: "agent-fundamentals", explanation: null, suggested_minutes: null, citations: [] }
+    { sequence: 1, topic_id: "agent-fundamentals", explanation: null, suggested_minutes: null, citations: [], progress_status: "not_started" }
   ],
-  generation: null
+  generation: null,
+  created_at: "2026-11-21T10:00:00.000Z"
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 describe("study-plan API client", () => {
   it("creates and returns a plan", async () => {
@@ -36,7 +50,10 @@ describe("study-plan API client", () => {
     ).resolves.toEqual(plan);
     expect(fetchMock).toHaveBeenCalledWith(
       "http://localhost:8000/plans",
-      expect.objectContaining({ method: "POST" })
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Learner-Id": learnerId() }
+      })
     );
   });
 
@@ -84,5 +101,69 @@ describe("study-plan API client", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
 
     await expect(listSubjects()).rejects.toThrow("Unable to load the subjects");
+  });
+
+  it("creates one random learner ID per browser and reuses it", () => {
+    const first = learnerId();
+
+    expect(first).toMatch(UUID);
+    expect(learnerId()).toBe(first);
+    expect(localStorage.getItem("learnerId")).toBe(first);
+  });
+
+  it("replaces a stored learner ID that is not a UUID", () => {
+    localStorage.setItem("learnerId", "tampered");
+
+    expect(learnerId()).toMatch(UUID);
+    expect(localStorage.getItem("learnerId")).not.toBe("tampered");
+  });
+
+  it("lists this browser's plans, following the cursor", async () => {
+    const page = { plans: [], next_cursor: null };
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(async () => new Response(JSON.stringify(page), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(listPlans()).resolves.toEqual(page);
+    await listPlans("a+b/c=");
+
+    const headers = { headers: { "X-Learner-Id": learnerId() } };
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "http://localhost:8000/plans", headers);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://localhost:8000/plans?cursor=a%2Bb%2Fc%3D",
+      headers
+    );
+  });
+
+  it("reports a plan listing failure", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
+
+    await expect(listPlans()).rejects.toThrow("Unable to load your plans");
+  });
+
+  it("records progress on one topic", async () => {
+    const saved = { topic_id: "agent-fundamentals", status: "done", updated_at: "t" };
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(saved), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(recordProgress("plan-1", "agent-fundamentals", "done")).resolves.toEqual(saved);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8000/plans/plan-1/progress/agent-fundamentals",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "X-Learner-Id": learnerId() },
+        body: JSON.stringify({ status: "done" })
+      }
+    );
+  });
+
+  it("reports a progress failure", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+
+    await expect(recordProgress("plan-1", "x", "done")).rejects.toThrow(
+      "Unable to save your progress"
+    );
   });
 });

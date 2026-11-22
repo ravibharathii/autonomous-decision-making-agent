@@ -60,5 +60,6 @@ def test_get_plan_still_returns_a_slice_one_plan_without_generation_metadata(
             "explanation": None,
             "suggested_minutes": None,
             "citations": [],
+            "progress_status": "not_started",
         }
     ]

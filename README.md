@@ -158,6 +158,19 @@ The planning agent now has one tool, `search_course_material`, decides what and 
 search (at most 3 searches and 4 model turns), and cites the passages it used. Citations are
 checked against what the search returned in that run; the plan shows each activity's sources.
 
+## Slice 4a: a learner's plans and progress
+
+```bash
+./scripts/run-app.sh                    # DynamoDB Local gains the plans-by-learner index automatically
+./scripts/verify-slice-04a.sh           # every offline gate
+./scripts/verify-least-privilege.sh     # AWS: the app may Query the index, never Scan the table
+```
+
+My plans lists every plan made in this browser, newest first, from the DynamoDB GSI
+`plans-by-learner`. Each topic can be marked not started, in progress or done, and the plan shows
+how many are done. The learner is an anonymous ID kept in the browser: it identifies, it does not
+authenticate (sign-in is Slice 8).
+
 ## Working agreement
 
 Each slice is a fully working vertical capability. We validate it before beginning the next slice.

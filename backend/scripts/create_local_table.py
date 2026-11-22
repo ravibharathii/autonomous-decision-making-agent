@@ -1,4 +1,4 @@
-"""Create the local Slice 1 DynamoDB table without contacting AWS."""
+"""Create (or upgrade) the local DynamoDB table without contacting AWS."""
 
 import os
 import time
@@ -6,6 +6,8 @@ from urllib.parse import urlparse
 
 import boto3
 from botocore.exceptions import ClientError, ConnectionClosedError, EndpointConnectionError
+
+from study_planner_api.table_schema import ensure_plans_index, table_definition
 
 endpoint = os.getenv("DYNAMODB_ENDPOINT_URL", "http://127.0.0.1:8001")
 table_name = os.getenv("DYNAMODB_TABLE_NAME", "study-planner")
@@ -24,18 +26,7 @@ dynamodb = boto3.client(
 
 for attempt in range(30):
     try:
-        dynamodb.create_table(
-            TableName=table_name,
-            KeySchema=[
-                {"AttributeName": "PK", "KeyType": "HASH"},
-                {"AttributeName": "SK", "KeyType": "RANGE"},
-            ],
-            AttributeDefinitions=[
-                {"AttributeName": "PK", "AttributeType": "S"},
-                {"AttributeName": "SK", "AttributeType": "S"},
-            ],
-            BillingMode="PAY_PER_REQUEST",
-        )
+        dynamodb.create_table(**table_definition(table_name))
         dynamodb.get_waiter("table_exists").wait(TableName=table_name)
         print(f"Created local DynamoDB table: {table_name}")
         break
@@ -43,6 +34,8 @@ for attempt in range(30):
         if error.response["Error"]["Code"] != "ResourceInUseException":
             raise
         print(f"Local DynamoDB table already exists: {table_name}")
+        if ensure_plans_index(dynamodb, table_name):
+            print("Added the plans-by-learner index to the existing local table")
         break
     except (ConnectionClosedError, EndpointConnectionError):
         if attempt == 29:

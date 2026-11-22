@@ -10,7 +10,13 @@ from study_planner_api.domain import StudyPlan
 from study_planner_api.main import create_app
 from study_planner_api.providers import ProviderConfigurationError
 from study_planner_api.repository import PlanAlreadyExistsError
-from tests.doubles import FakeRetriever, chunk, material_service
+from tests.doubles import (
+    LEARNER_HEADERS,
+    FakePlanRepository,
+    FakeRetriever,
+    chunk,
+    material_service,
+)
 
 
 def test_create_plan_returns_persistable_version_one_contract(client: TestClient) -> None:
@@ -48,6 +54,7 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
                 ),
                 "suggested_minutes": 480,
                 "citations": [],
+                "progress_status": "not_started",
             }
             for index, topic_id in enumerate(
                 [
@@ -72,6 +79,7 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
             "searches": 1,
             "model_turns": None,
         },
+        "created_at": body["created_at"],
     }
 
 
@@ -122,14 +130,13 @@ def test_create_plan_rejects_unknown_subject(client: TestClient) -> None:
 def test_create_plan_reports_repository_conflict() -> None:
     """A conditional persistence conflict has a stable HTTP representation."""
 
-    class ConflictingRepository:
+    class ConflictingRepository(FakePlanRepository):
         def create(self, plan: StudyPlan) -> None:
             raise PlanAlreadyExistsError(plan.plan_id)
 
-        def get(self, plan_id: str) -> StudyPlan | None:
-            return None
-
-    with TestClient(create_app(ConflictingRepository())) as conflict_client:
+    with TestClient(
+        create_app(ConflictingRepository()), headers=LEARNER_HEADERS
+    ) as conflict_client:
         response = conflict_client.post(
             "/plans",
             json={
@@ -148,22 +155,12 @@ def test_application_lazily_builds_default_repository(monkeypatch: object) -> No
     """The production application initializes its DynamoDB adapter on first use."""
     typed_monkeypatch = monkeypatch
 
-    class DefaultRepository:
-        def __init__(self) -> None:
-            self.plans: dict[str, StudyPlan] = {}
-
-        def create(self, plan: StudyPlan) -> None:
-            self.plans[plan.plan_id] = plan
-
-        def get(self, plan_id: str) -> StudyPlan | None:
-            return self.plans.get(plan_id)
-
-    repository = DefaultRepository()
+    repository = FakePlanRepository()
     typed_monkeypatch.setattr(
         "study_planner_api.main.repository_factory",
         lambda env: lambda: repository,
     )
-    with TestClient(create_app()) as default_client:
+    with TestClient(create_app(), headers=LEARNER_HEADERS) as default_client:
         response = default_client.post(
             "/plans",
             json={
@@ -250,7 +247,7 @@ def test_a_plan_cites_course_material_and_restores_its_sources(repository: Any) 
     """AC-02/03: citations carry the source details and survive a reload of the plan."""
     retriever = FakeRetriever([chunk("chunk-runtime", "Runtime")])
     app = create_app(repository, tracer_provider=None, course_material=material_service(retriever))
-    with TestClient(app) as material_client:
+    with TestClient(app, headers=LEARNER_HEADERS) as material_client:
         created = material_client.post(
             "/plans",
             json={

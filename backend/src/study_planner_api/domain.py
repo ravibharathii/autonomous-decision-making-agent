@@ -72,6 +72,18 @@ class GenerationMetadata:
     model_turns: int | None = None
 
 
+PROGRESS_STATUSES = ("not_started", "in_progress", "done")
+
+
+@dataclass(frozen=True)
+class TopicProgress:
+    """A learner's recorded progress on one topic of a plan (kept per topic across versions)."""
+
+    topic_id: str
+    status: str
+    updated_at: str
+
+
 @dataclass(frozen=True)
 class StudyPlan:
     """The authoritative representation of a generated study plan."""
@@ -86,4 +98,25 @@ class StudyPlan:
     target_weeks: int
     activities: tuple[PlanActivity, ...]
     generation: GenerationMetadata | None = None
+    learner_id: str | None = None
+    created_at: str | None = None
+    progress: tuple[TopicProgress, ...] = ()
 
+
+@dataclass(frozen=True)
+class PlanSummary:
+    """One entry in a learner's plan list."""
+
+    plan_id: str
+    subject_id: str
+    goal: str
+    status: str
+    created_at: str
+
+
+@dataclass(frozen=True)
+class PlanPage:
+    """One page of a learner's plans, newest first."""
+
+    plans: tuple[PlanSummary, ...]
+    next_cursor: str | None

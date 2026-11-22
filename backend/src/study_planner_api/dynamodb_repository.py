@@ -1,5 +1,8 @@
 """DynamoDB implementation of authoritative plan persistence."""
 
+import base64
+import binascii
+import json
 import os
 from collections.abc import Callable, Mapping
 from decimal import Decimal
@@ -9,8 +12,24 @@ import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
-from study_planner_api.domain import Citation, GenerationMetadata, PlanActivity, StudyPlan
-from study_planner_api.repository import PlanAlreadyExistsError
+from study_planner_api.domain import (
+    Citation,
+    GenerationMetadata,
+    PlanActivity,
+    PlanPage,
+    PlanSummary,
+    StudyPlan,
+    TopicProgress,
+)
+from study_planner_api.repository import (
+    PLANS_PAGE_SIZE,
+    InvalidCursorError,
+    PlanAlreadyExistsError,
+    PlanNotFoundError,
+)
+from study_planner_api.table_schema import PLANS_BY_LEARNER
+
+_CURSOR_KEYS = {"PK", "SK", "GSI1PK", "GSI1SK"}
 
 
 class RepositoryConfigurationError(ValueError):
@@ -46,6 +65,12 @@ class DynamoDBPlanRepository:
         }
         if plan.generation is not None:
             metadata["generation"] = dict(plan.generation.__dict__)
+        if plan.learner_id is not None and plan.created_at is not None:
+            # Only plan items carry the index keys, so the index stays sparse.
+            metadata["learner_id"] = plan.learner_id
+            metadata["created_at"] = plan.created_at
+            metadata["GSI1PK"] = _learner_key(plan.learner_id)
+            metadata["GSI1SK"] = f"{plan.created_at}#{plan.plan_id}"
         transaction = [
             {
                 "Put": {
@@ -105,7 +130,76 @@ class DynamoDBPlanRepository:
                 for item in activity_items
             ),
             generation=_generation(metadata.get("generation")),
+            learner_id=metadata.get("learner_id"),
+            created_at=metadata.get("created_at"),
+            progress=tuple(
+                TopicProgress(item["topic_id"], item["status"], item["updated_at"])
+                for item in items
+                if item["entity_type"] == "PROGRESS"
+            ),
         )
+
+    def list_by_learner(
+        self, learner_id: str, cursor: str | None = None, limit: int = PLANS_PAGE_SIZE
+    ) -> PlanPage:
+        """Query the plans-by-learner index, newest first (eventually consistent)."""
+        partition = _learner_key(learner_id)
+        query: dict[str, Any] = {
+            "IndexName": PLANS_BY_LEARNER,
+            "KeyConditionExpression": Key("GSI1PK").eq(partition),
+            "ScanIndexForward": False,
+            "Limit": limit,
+        }
+        if cursor is not None:
+            query["ExclusiveStartKey"] = _decode_cursor(cursor, partition)
+        response = self._table.query(**query)
+        last = response.get("LastEvaluatedKey")
+        return PlanPage(
+            plans=tuple(
+                PlanSummary(
+                    plan_id=item["plan_id"],
+                    subject_id=item["subject_id"],
+                    goal=item["goal"],
+                    status=item["status"],
+                    created_at=item["created_at"],
+                )
+                for item in response.get("Items", [])
+            ),
+            next_cursor=_encode_cursor(last) if last else None,
+        )
+
+    def record_progress(self, plan_id: str, learner_id: str, progress: TopicProgress) -> None:
+        """Put one progress item, conditional on the plan belonging to the learner."""
+        partition_key = f"PLAN#{plan_id}"
+        transaction = [
+            {
+                "ConditionCheck": {
+                    "TableName": self._table.name,
+                    "Key": {"PK": partition_key, "SK": "META"},
+                    "ConditionExpression": "learner_id = :learner",
+                    "ExpressionAttributeValues": {":learner": learner_id},
+                }
+            },
+            {
+                "Put": {
+                    "TableName": self._table.name,
+                    "Item": {
+                        "PK": partition_key,
+                        "SK": f"PROGRESS#{progress.topic_id}",
+                        "entity_type": "PROGRESS",
+                        "topic_id": progress.topic_id,
+                        "status": progress.status,
+                        "updated_at": progress.updated_at,
+                    },
+                }
+            },
+        ]
+        try:
+            self._table.meta.client.transact_write_items(TransactItems=transaction)
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "TransactionCanceledException":
+                raise PlanNotFoundError(plan_id) from error
+            raise
 
 
 def repository_factory(env: Mapping[str, str]) -> Callable[[], DynamoDBPlanRepository]:
@@ -180,6 +274,30 @@ def _generation(item: dict[str, Any] | None) -> GenerationMetadata | None:
         searches=_optional_int(item.get("searches")),
         model_turns=_optional_int(item.get("model_turns")),
     )
+
+
+def _learner_key(learner_id: str) -> str:
+    return f"LEARNER#{learner_id}"
+
+
+def _encode_cursor(key: Mapping[str, Any]) -> str:
+    return base64.urlsafe_b64encode(json.dumps(dict(key), sort_keys=True).encode()).decode()
+
+
+def _decode_cursor(cursor: str, partition: str) -> dict[str, str]:
+    """Accept only a well-formed index key for this learner's own partition."""
+    try:
+        key = json.loads(base64.urlsafe_b64decode(cursor.encode()))
+    except (binascii.Error, ValueError) as error:
+        raise InvalidCursorError("cursor is not valid") from error
+    if (
+        not isinstance(key, dict)
+        or set(key) != _CURSOR_KEYS
+        or not all(isinstance(value, str) for value in key.values())
+        or key["GSI1PK"] != partition
+    ):
+        raise InvalidCursorError("cursor is not valid")
+    return key
 
 
 def _optional_int(value: int | Decimal | None) -> int | None:
