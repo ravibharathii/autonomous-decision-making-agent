@@ -140,3 +140,64 @@ export async function recordProgress(
   }
   return response.json() as Promise<TopicProgress>;
 }
+
+export type Reaction = "good" | "too_hard" | "not_now";
+
+export type NextActivity = {
+  plan_complete: boolean;
+  topic_id: string | null;
+  title: string | null;
+  reason: string | null;
+  minutes: number | null;
+  source: "agent" | "fallback" | "rules";
+  fallback_reason: string | null;
+  memory_records_used: number;
+  memory_status: string;
+  provider: string;
+  model_id: string;
+  prompt_version: string;
+  latency_ms: number;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  model_turns: number | null;
+};
+
+export async function suggestNextActivity(planId: string): Promise<NextActivity> {
+  const response = await fetch(`${API_URL}/plans/${planId}/next-activity`, {
+    method: "POST",
+    headers: { "X-Learner-Id": learnerId() }
+  });
+  if (!response.ok) {
+    throw new Error("Unable to suggest an activity");
+  }
+  return response.json() as Promise<NextActivity>;
+}
+
+export async function sendFeedback(
+  planId: string,
+  topicId: string,
+  reaction: Reaction,
+  note?: string
+): Promise<{ remembered: boolean }> {
+  const trimmed = note?.trim();
+  const response = await fetch(`${API_URL}/plans/${planId}/next-activity/feedback`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Learner-Id": learnerId() },
+    body: JSON.stringify({ topic_id: topicId, reaction, ...(trimmed ? { note: trimmed } : {}) })
+  });
+  if (!response.ok) {
+    throw new Error("Unable to send your reaction");
+  }
+  return response.json() as Promise<{ remembered: boolean }>;
+}
+
+// Erases what the agent remembers about this browser's learner; plans and progress stay.
+export async function forgetMe(): Promise<void> {
+  const response = await fetch(`${API_URL}/learner/memory`, {
+    method: "DELETE",
+    headers: { "X-Learner-Id": learnerId() }
+  });
+  if (!response.ok) {
+    throw new Error("Unable to forget what was remembered");
+  }
+}

@@ -14,7 +14,10 @@ vi.mock("@/lib/api", async () => {
     getPlan: vi.fn(),
     listSubjects: vi.fn(),
     listPlans: vi.fn(),
-    recordProgress: vi.fn()
+    recordProgress: vi.fn(),
+    suggestNextActivity: vi.fn(),
+    sendFeedback: vi.fn(),
+    forgetMe: vi.fn()
   };
 });
 
@@ -56,6 +59,40 @@ const summary: api.PlanSummary = {
   created_at: "2026-11-21T10:00:00.000Z"
 };
 
+const next: api.NextActivity = {
+  plan_complete: false,
+  topic_id: "strands-fundamentals",
+  title: "Strands Fundamentals",
+  reason: "Agent Fundamentals is done, so this is your next step.",
+  minutes: 45,
+  source: "agent",
+  fallback_reason: null,
+  memory_records_used: 0,
+  memory_status: "ok",
+  provider: "fake",
+  model_id: "fake-chooser-v1",
+  prompt_version: "next_activity_v1",
+  latency_ms: 2,
+  input_tokens: 0,
+  output_tokens: 0,
+  model_turns: null
+};
+
+async function openWithPlan() {
+  localStorage.setItem("activePlanId", plan.plan_id);
+  vi.mocked(api.getPlan).mockResolvedValue(plan);
+  const user = userEvent.setup();
+  render(<Page />);
+  await screen.findByText("Your study plan");
+  return user;
+}
+
+async function askForNext(user: ReturnType<typeof userEvent.setup>, answer: api.NextActivity = next) {
+  vi.mocked(api.suggestNextActivity).mockResolvedValue(answer);
+  await user.click(screen.getByRole("button", { name: "What should I study next?" }));
+  return screen.findByRole("region", { name: "Suggested next activity" });
+}
+
 const subjects: api.Subject[] = [
   { subject_id: "aws-bedrock-agentcore", display_name: "AWS Bedrock AgentCore" },
   { subject_id: "azure-ai-foundry", display_name: "Azure AI Foundry" }
@@ -68,6 +105,9 @@ beforeEach(() => {
   vi.mocked(api.listSubjects).mockReset().mockResolvedValue(subjects);
   vi.mocked(api.listPlans).mockReset().mockResolvedValue({ plans: [], next_cursor: null });
   vi.mocked(api.recordProgress).mockReset();
+  vi.mocked(api.suggestNextActivity).mockReset();
+  vi.mocked(api.sendFeedback).mockReset();
+  vi.mocked(api.forgetMe).mockReset();
 });
 
 describe("study planner page", () => {
@@ -540,5 +580,157 @@ describe("study planner page", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Your progress could not be saved.");
     expect(screen.queryByRole("heading", { name: "Your study plan" })).toBeNull();
+  });
+
+  it("suggests one next activity with its reason and time", async () => {
+    const user = await openWithPlan();
+    let finish: (value: api.NextActivity) => void = () => undefined;
+    vi.mocked(api.suggestNextActivity).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+
+    await user.click(screen.getByRole("button", { name: "What should I study next?" }));
+    expect(screen.getByRole("button", { name: "Thinking…" })).toBeDisabled();
+    finish(next);
+
+    const card = await screen.findByRole("region", { name: "Suggested next activity" });
+    expect(api.suggestNextActivity).toHaveBeenCalledWith("plan-1");
+    expect(within(card).getByRole("button", { name: "Strands Fundamentals" })).toBeInTheDocument();
+    expect(within(card).getByText("45 min")).toBeInTheDocument();
+    expect(within(card).getByText(next.reason as string)).toBeInTheDocument();
+    expect(within(card).queryByText(/plan order/)).not.toBeInTheDocument();
+    expect(within(card).queryByText(/remembered/)).not.toBeInTheDocument();
+  });
+
+  it("labels a fallback and says when memory was used", async () => {
+    const user = await openWithPlan();
+
+    const card = await askForNext(user, {
+      ...next,
+      source: "fallback",
+      fallback_reason: "rule_violation",
+      memory_records_used: 2
+    });
+
+    expect(within(card).getByText("Next in plan order: the agent's choice could not be used.")).toBeInTheDocument();
+    expect(within(card).getByText("Using 2 things remembered about you")).toBeInTheDocument();
+  });
+
+  it("says when every topic is done", async () => {
+    const user = await openWithPlan();
+
+    const card = await askForNext(user, {
+      ...next,
+      plan_complete: true,
+      topic_id: null,
+      title: null,
+      reason: null,
+      minutes: null,
+      source: "rules"
+    });
+
+    expect(within(card).getByText("You have finished every topic in this plan.")).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Good pick" })).not.toBeInTheDocument();
+  });
+
+  it("explains when no suggestion could be made", async () => {
+    const user = await openWithPlan();
+    vi.mocked(api.suggestNextActivity).mockRejectedValue(new Error("down"));
+
+    await user.click(screen.getByRole("button", { name: "What should I study next?" }));
+
+    expect(await screen.findByText("A suggestion could not be made. Please try again.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "What should I study next?" })).toBeEnabled();
+  });
+
+  it("scrolls to the suggested activity in the plan", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const user = await openWithPlan();
+    const card = await askForNext(user);
+
+    await user.click(within(card).getByRole("button", { name: "Strands Fundamentals" }));
+
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.contexts[0]).toBe(document.getElementById("topic-strands-fundamentals"));
+  });
+
+  it("sends a reaction with a note and thanks the learner", async () => {
+    const user = await openWithPlan();
+    const card = await askForNext(user);
+    vi.mocked(api.sendFeedback).mockResolvedValue({ remembered: true });
+
+    await user.type(within(card).getByLabelText("Note (optional)"), "Too much theory");
+    await user.click(within(card).getByRole("button", { name: "Too hard" }));
+
+    expect(api.sendFeedback).toHaveBeenCalledWith(
+      "plan-1",
+      "strands-fundamentals",
+      "too_hard",
+      "Too much theory"
+    );
+    expect(await within(card).findByText("Thanks, I'll remember that.")).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Good pick" })).not.toBeInTheDocument();
+  });
+
+  it("is honest when a reaction could not be remembered or sent", async () => {
+    const user = await openWithPlan();
+    let card = await askForNext(user);
+    vi.mocked(api.sendFeedback).mockResolvedValue({ remembered: false });
+
+    await user.click(within(card).getByRole("button", { name: "Good pick" }));
+    expect(await within(card).findByText("Thanks. That could not be saved right now.")).toBeInTheDocument();
+
+    card = await askForNext(user);
+    vi.mocked(api.sendFeedback).mockRejectedValue(new Error("down"));
+    await user.click(within(card).getByRole("button", { name: "Not now" }));
+    expect(await screen.findByText("Your reaction could not be sent. Please try again.")).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Not now" })).toBeEnabled();
+  });
+
+  it("clears the suggestion when another plan is opened", async () => {
+    vi.mocked(api.listPlans).mockResolvedValue({
+      plans: [{ ...summary, plan_id: "plan-2", goal: "Second goal" }, summary],
+      next_cursor: null
+    });
+    const user = await openWithPlan();
+    await askForNext(user);
+    vi.mocked(api.getPlan).mockResolvedValue({ ...plan, plan_id: "plan-2", goal: "Second goal" });
+
+    await user.click(await screen.findByRole("button", { name: /Second goal/ }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Suggested next activity" })).not.toBeInTheDocument()
+    );
+  });
+
+  it("forgets what the agent remembers, after a confirmation", async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+    vi.mocked(api.forgetMe).mockResolvedValue(undefined);
+
+    await user.click(screen.getByRole("button", { name: "Forget what you know about me" }));
+    expect(screen.getByText(/Plans and progress stay/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(api.forgetMe).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Forget what you know about me" }));
+    await user.click(screen.getByRole("button", { name: "Yes, forget" }));
+
+    expect(api.forgetMe).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Done: what the agent remembered about you is erased.")).toBeInTheDocument();
+  });
+
+  it("explains when forgetting failed", async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+    vi.mocked(api.forgetMe).mockRejectedValue(new Error("down"));
+
+    await user.click(screen.getByRole("button", { name: "Forget what you know about me" }));
+    await user.click(screen.getByRole("button", { name: "Yes, forget" }));
+
+    expect(await screen.findByText("Your memory could not be erased. Please try again.")).toBeInTheDocument();
   });
 });

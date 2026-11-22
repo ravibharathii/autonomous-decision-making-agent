@@ -3,6 +3,8 @@
 #   AC-03 (3a): the app role reaches its table; an unapproved model and other tables are denied.
 #   AC-02 (3b): the app role may only Retrieve from our Knowledge Base; the admin role may only
 #               manage documents and ingestion. Cost: one Retrieve query (fractions of a cent).
+#   AC-08 (4b): the app role may write events to and search our AgentCore Memory, never manage it;
+#               the admin role may not touch it. Cost: one 12 KB event and one retrieval (< $0.001).
 set -euo pipefail
 
 project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,6 +14,7 @@ admin_role="$(tf_output admin_role_arn)"
 knowledge_base="$(tf_output knowledge_base_id)"
 data_source="$(tf_output data_source_id)"
 bucket="$(tf_output documents_bucket)"
+memory="$(tf_output learner_memory_id)"
 region=us-east-2
 other_knowledge_base="ZZZZZZZZZZ"
 failures=0
@@ -41,7 +44,7 @@ expect_denied() {
   if output="$("$@" 2>&1)"; then
     echo "FAIL  $label: allowed"; failures=$((failures + 1))
   elif grep -q "AccessDenied" <<<"$output"; then
-    echo "PASS  $label: $(grep -o 'is not authorized to perform: [a-z0-9:A-Z]*' <<<"$output" | head -1)"
+    echo "PASS  $label: $(grep -o 'is not authorized to perform: [a-z0-9:A-Z-]*' <<<"$output" | head -1)"
   else
     echo "FAIL  $label: unexpected error: ${output:0:200}"; failures=$((failures + 1))
   fi
@@ -59,6 +62,23 @@ query_learner_plans() {
   aws dynamodb query --region "$region" --table-name study-planner --index-name plans-by-learner \
     --key-condition-expression "GSI1PK = :pk" \
     --expression-attribute-values '{":pk":{"S":"LEARNER#least-privilege-probe"}}' --query Count
+}
+probe_actor="least-privilege-probe"
+create_event() {
+  aws bedrock-agentcore create-event --region "$region" --memory-id "$memory" \
+    --actor-id "$probe_actor" --session-id probe --event-timestamp "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    --payload '[{"conversational":{"content":{"text":"least-privilege probe"},"role":"USER"}}]' \
+    --query event.eventId --output text
+}
+retrieve_memories() {
+  aws bedrock-agentcore retrieve-memory-records --region "$region" --memory-id "$memory" \
+    --namespace "/learners/$probe_actor/preferences" \
+    --search-criteria searchQuery=preferences,topK=1 --query "length(memoryRecordSummaries)"
+}
+# A memory ID that does not exist: IAM is checked first, so a role without the action is denied,
+# and a mistake in the policy could never delete the real memory.
+delete_memory() {
+  aws bedrock-agentcore-control delete-memory --region "$region" --memory-id "probe_none-abcdefghij"
 }
 probe_file="$(mktemp)"
 trap 'rm -f "$probe_file"' EXIT
@@ -80,6 +100,9 @@ expect_denied "app: upload a document" \
   aws s3api put-object --bucket "$bucket" --key "probe/least-privilege.txt" --body "$probe_file"
 expect_denied "app: start an ingestion" aws bedrock-agent start-ingestion-job --region "$region" \
   --knowledge-base-id "$knowledge_base" --data-source-id "$data_source"
+expect_allowed "app: write an event to the learner memory" create_event
+expect_allowed "app: search the learner memory" retrieve_memories
+expect_denied "app: delete a memory resource" delete_memory
 
 use_role "$admin_role"
 expect_allowed "admin: list ingestion jobs" aws bedrock-agent list-ingestion-jobs \
@@ -90,5 +113,6 @@ expect_denied "admin: Retrieve from another Knowledge Base" retrieve "$other_kno
 expect_denied "admin: read the plan table" \
   aws dynamodb describe-table --region "$region" --table-name study-planner
 expect_denied "admin: Query the plans-by-learner index" query_learner_plans
+expect_denied "admin: write an event to the learner memory" create_event
 
 exit "$failures"

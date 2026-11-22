@@ -2,11 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createPlan,
+  forgetMe,
   getPlan,
   learnerId,
   listPlans,
   listSubjects,
   recordProgress,
+  sendFeedback,
+  suggestNextActivity,
+  type NextActivity,
   type Plan
 } from "@/lib/api";
 
@@ -165,5 +169,89 @@ describe("study-plan API client", () => {
     await expect(recordProgress("plan-1", "x", "done")).rejects.toThrow(
       "Unable to save your progress"
     );
+  });
+
+  it("asks for the next activity as this learner", async () => {
+    const next: NextActivity = {
+      plan_complete: false,
+      topic_id: "agent-fundamentals",
+      title: "Agent Fundamentals",
+      reason: "Start here.",
+      minutes: 60,
+      source: "agent",
+      fallback_reason: null,
+      memory_records_used: 0,
+      memory_status: "ok",
+      provider: "fake",
+      model_id: "fake-chooser-v1",
+      prompt_version: "next_activity_v1",
+      latency_ms: 2,
+      input_tokens: 0,
+      output_tokens: 0,
+      model_turns: null
+    };
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(next)));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(suggestNextActivity("plan-1")).resolves.toEqual(next);
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8000/plans/plan-1/next-activity", {
+      method: "POST",
+      headers: { "X-Learner-Id": learnerId() }
+    });
+  });
+
+  it("reports a suggestion failure", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 500 })));
+
+    await expect(suggestNextActivity("plan-1")).rejects.toThrow("Unable to suggest an activity");
+  });
+
+  it("sends a reaction with an optional note", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ remembered: true }))));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(sendFeedback("plan-1", "agent-fundamentals", "too_hard", "Too fast")).resolves.toEqual({
+      remembered: true
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8000/plans/plan-1/next-activity/feedback",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Learner-Id": learnerId() },
+        body: JSON.stringify({ topic_id: "agent-fundamentals", reaction: "too_hard", note: "Too fast" })
+      }
+    );
+    await sendFeedback("plan-1", "agent-fundamentals", "good", "  ");
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "http://localhost:8000/plans/plan-1/next-activity/feedback",
+      expect.objectContaining({
+        body: JSON.stringify({ topic_id: "agent-fundamentals", reaction: "good" })
+      })
+    );
+  });
+
+  it("reports a reaction failure", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+
+    await expect(sendFeedback("plan-1", "x", "good")).rejects.toThrow("Unable to send your reaction");
+  });
+
+  it("asks the server to forget this learner", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(forgetMe()).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8000/learner/memory", {
+      method: "DELETE",
+      headers: { "X-Learner-Id": learnerId() }
+    });
+  });
+
+  it("reports a forget failure", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
+
+    await expect(forgetMe()).rejects.toThrow("Unable to forget");
   });
 });

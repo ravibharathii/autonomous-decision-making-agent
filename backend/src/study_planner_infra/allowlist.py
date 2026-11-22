@@ -29,6 +29,8 @@ ALLOWED = frozenset(
         "aws_s3vectors_index",
         "aws_bedrockagent_knowledge_base",
         "aws_bedrockagent_data_source",
+        "aws_bedrockagentcore_memory",
+        "aws_bedrockagentcore_memory_strategy",
     }
 )
 
@@ -72,10 +74,26 @@ def _knowledge_base(after: dict[str, Any]) -> str | None:
     return None
 
 
+def _memory(after: dict[str, Any]) -> str | None:
+    if int(after.get("event_expiry_duration") or 0) > 30:
+        return "memory events must expire within 30 days"
+    if after.get("memory_execution_role_arn"):
+        return "memory must not run models in our account (no execution role)"
+    return None
+
+
+def _memory_strategy(after: dict[str, Any]) -> str | None:
+    if after.get("type") == "CUSTOM":
+        return "memory strategies must be built in (custom ones bill model use)"
+    return None
+
+
 SETTING_CHECKS: dict[str, Callable[[dict[str, Any]], str | None]] = {
     "aws_dynamodb_table": _dynamodb,
     "aws_cloudwatch_log_group": _log_group,
     "aws_bedrockagent_knowledge_base": _knowledge_base,
+    "aws_bedrockagentcore_memory": _memory,
+    "aws_bedrockagentcore_memory_strategy": _memory_strategy,
 }
 
 

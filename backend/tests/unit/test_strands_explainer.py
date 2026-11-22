@@ -105,7 +105,7 @@ def test_default_agent_uses_the_versioned_prompt_and_exactly_one_tool() -> None:
     model = OllamaModel("http://localhost:11434", model_id="m")
     explainer = StrandsPlanExplainer(model=model, provider="ollama", model_id="m")
 
-    agent = explainer.build_agent(SEARCH, LoopLimits(SEARCH))
+    agent = explainer.build_agent(SEARCH, LoopLimits())
 
     assert isinstance(agent, Agent)
     assert agent.system_prompt == load_prompt()

@@ -4,16 +4,21 @@ import { FormEvent, useEffect, useState } from "react";
 
 import {
   createPlan,
+  forgetMe,
   getPlan,
   listPlans,
   listSubjects,
   recordProgress,
+  sendFeedback,
+  suggestNextActivity,
   type Citation,
   type Generation,
+  type NextActivity,
   type Plan,
   type PlanActivity,
   type PlanSummary,
   type ProgressStatus,
+  type Reaction,
   type Subject
 } from "@/lib/api";
 
@@ -95,6 +100,161 @@ function GenerationLabel({ generation }: { generation: Generation | null }) {
     );
   }
   return <p className="generation fallback">Baseline plan — agent unavailable</p>;
+}
+
+const REACTIONS: [Reaction, string][] = [
+  ["good", "Good pick"],
+  ["too_hard", "Too hard"],
+  ["not_now", "Not now"]
+];
+
+// Asks the agent for one next activity and lets the learner react; keyed by plan, so opening
+// another plan starts fresh.
+function NextActivityPanel({ plan }: { plan: Plan }) {
+  const [suggestion, setSuggestion] = useState<NextActivity | null>(null);
+  const [thinking, setThinking] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [sending, setSending] = useState(false);
+  const [thanks, setThanks] = useState("");
+
+  function ask() {
+    setThinking(true);
+    setError("");
+    setThanks("");
+    setNote("");
+    suggestNextActivity(plan.plan_id)
+      .then(setSuggestion)
+      .catch(() => setError("A suggestion could not be made. Please try again."))
+      .finally(() => setThinking(false));
+  }
+
+  function react(topicId: string, reaction: Reaction) {
+    setSending(true);
+    setError("");
+    sendFeedback(plan.plan_id, topicId, reaction, note)
+      .then(({ remembered }) =>
+        setThanks(remembered ? "Thanks, I'll remember that." : "Thanks. That could not be saved right now.")
+      )
+      .catch(() => setError("Your reaction could not be sent. Please try again."))
+      .finally(() => setSending(false));
+  }
+
+  return (
+    <div className="next-activity">
+      <button type="button" className="secondary" onClick={ask} disabled={thinking}>
+        {thinking ? "Thinking…" : "What should I study next?"}
+      </button>
+      {suggestion ? (
+        <section className="suggestion" aria-labelledby="suggestion-title">
+          <h3 id="suggestion-title">Suggested next activity</h3>
+          {suggestion.plan_complete || !suggestion.topic_id ? (
+            <p>You have finished every topic in this plan.</p>
+          ) : (
+            <>
+              <p className="suggested">
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() =>
+                    document.getElementById(`topic-${suggestion.topic_id}`)?.scrollIntoView({
+                      behavior: "smooth"
+                    })
+                  }
+                >
+                  {suggestion.title}
+                </button>
+                <em className="minutes">{suggestion.minutes} min</em>
+              </p>
+              <p className="explanation">{suggestion.reason}</p>
+              {suggestion.source === "fallback" ? (
+                <p className="generation fallback">
+                  Next in plan order: the agent&apos;s choice could not be used.
+                </p>
+              ) : null}
+              {suggestion.memory_records_used > 0 ? (
+                <p className="note">
+                  Using {suggestion.memory_records_used} things remembered about you
+                </p>
+              ) : null}
+              {thanks ? (
+                <p className="note">{thanks}</p>
+              ) : (
+                <div className="reactions">
+                  <label>
+                    Note (optional)
+                    <input
+                      type="text"
+                      maxLength={280}
+                      value={note}
+                      onChange={(event) => setNote(event.target.value)}
+                    />
+                  </label>
+                  {REACTIONS.map(([reaction, label]) => (
+                    <button
+                      key={reaction}
+                      type="button"
+                      className="secondary"
+                      disabled={sending}
+                      onClick={() => react(suggestion.topic_id as string, reaction)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      ) : null}
+      {error ? <p role="alert" className="error">{error}</p> : null}
+    </div>
+  );
+}
+
+function ForgetMe() {
+  const [confirming, setConfirming] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  function erase() {
+    setConfirming(false);
+    setError("");
+    forgetMe()
+      .then(() => setMessage("Done: what the agent remembered about you is erased."))
+      .catch(() => setError("Your memory could not be erased. Please try again."));
+  }
+
+  return (
+    <div className="forget">
+      {confirming ? (
+        <>
+          <p className="note">
+            This erases what the agent remembers about you in this browser. Plans and progress stay.
+          </p>
+          <button type="button" onClick={erase}>
+            Yes, forget
+          </button>
+          <button type="button" className="secondary" onClick={() => setConfirming(false)}>
+            Cancel
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            setMessage("");
+            setConfirming(true);
+          }}
+        >
+          Forget what you know about me
+        </button>
+      )}
+      {message ? <p className="note">{message}</p> : null}
+      {error ? <p role="alert" className="error">{error}</p> : null}
+    </div>
+  );
 }
 
 export default function Page() {
@@ -312,6 +472,7 @@ export default function Page() {
               </button>
             ) : null}
             {plansError ? <p role="alert" className="error">{plansError}</p> : null}
+            <ForgetMe />
           </section>
         </div>
 
@@ -332,9 +493,10 @@ export default function Page() {
                 {plan.activities.filter((a) => a.progress_status === "done").length} of{" "}
                 {plan.activities.length} topics done
               </p>
+              <NextActivityPanel key={plan.plan_id} plan={plan} />
               <ol>
                 {plan.activities.map((activity) => (
-                  <li key={activity.topic_id}>
+                  <li key={activity.topic_id} id={`topic-${activity.topic_id}`}>
                     <span>{activity.sequence}</span>
                     <div>
                       <strong>{topicLabel(activity.topic_id)}</strong>

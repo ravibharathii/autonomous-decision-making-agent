@@ -171,6 +171,23 @@ My plans lists every plan made in this browser, newest first, from the DynamoDB 
 how many are done. The learner is an anonymous ID kept in the browser: it identifies, it does not
 authenticate (sign-in is Slice 8).
 
+## Slice 4b: what should I study next?
+
+```bash
+./scripts/run-app.sh                    # fake chooser, in-process learner memory, $0
+./scripts/run-app.sh --cloud            # Haiku chooser, AgentCore Memory (needs `make cloud-up`)
+./scripts/verify-slice-04b.sh           # every offline gate
+./scripts/verify-least-privilege.sh     # AWS: the app may write and search its memory, never manage it
+```
+
+An open plan has **What should I study next?**. An agent (Strands, one read-only
+`get_plan_progress` tool, at most 3 turns) proposes one topic, its minutes and a reason; fixed
+rules accept it only if the topic is not done, its prerequisites are done and the minutes fit the
+week, otherwise the next topic in plan order is shown, labelled. Reactions (*Good pick*, *Too
+hard*, *Not now*, optional note) become AgentCore Memory events; the built-in USER_PREFERENCE
+strategy turns them into long-term records per learner that shape later suggestions.
+**Forget what you know about me** erases them. Progress itself stays in DynamoDB.
+
 ## Working agreement
 
 Each slice is a fully working vertical capability. We validate it before beginning the next slice.

@@ -144,6 +144,17 @@ implementation-evidence.md commands, results, defects, limitations
 learning-debrief.md        after: what we learned, console walkthrough, questions, exercise
 ```
 
+Owner rule (2026-11-21): every slice's `brief.md` and `learning-debrief.md` include diagrams,
+written in Mermaid:
+- **`brief.md`:** a data-flow diagram showing where data lives and moves (browser, API, agent,
+  AWS services), with the steps numbered, plus a table mapping each learner action to its API
+  call.
+- **`learning-debrief.md`:** an API-flow sequence diagram for every endpoint the slice adds or
+  changes, covering success, failure and fallback branches.
+
+These are drafted in the learning brief before the slice is built, and updated with measured
+behaviour after it is built.
+
 If a decision changes the system beyond one slice, add an ADR under `docs/decisions/`.
 
 ## 6. Current verified state
@@ -239,7 +250,20 @@ The browser keeps an anonymous learner UUID (`X-Learner-Id`; identification, not
 `PROGRESS#<topic>` item in a transaction conditioned on the plan's owner. The UI shows My plans,
 a status per topic and "N of M topics done". `./scripts/verify-slice-04a.sh` exit 0 (248 backend,
 69 frontend tests at 100%, 9 Chromium); least-privilege 16/16. Evidence in
-`docs/slices/slice-04a-learner-plans-progress/implementation-evidence.md`. Next: the Slice 4b
+`docs/slices/slice-04a-learner-plans-progress/implementation-evidence.md`.
+
+### Slice 4b — the next-best-activity agent with AgentCore Memory: validated by the owner on 2026-11-21
+
+`POST /plans/{id}/next-activity`: a bounded Strands agent (one read-only `get_plan_progress`
+tool, 3 turns) proposes one topic, minutes and a reason; deterministic rules accept it or return
+the next topic in plan order as a labelled fallback. Reactions (`…/feedback`) and suggestions are
+AgentCore Memory events (actor = learner, session = plan); the built-in USER_PREFERENCE strategy
+extracts long-term records into `/learners/{actorId}/preferences`, recalled (top 5, 2 s) before
+each choice; `DELETE /learner/memory` erases both. Memory `study_planner_learners` by Terraform;
+least-privilege 20/20; `./scripts/verify-slice-04b.sh` exit 0 (321 backend, 85 frontend tests at
+100%, 11 Chromium). Cloud: extraction 64 s, a remembered preference changed 104 → 30 minutes,
+about $0.005 per suggestion. Evidence in
+`docs/slices/slice-04b-next-best-activity/implementation-evidence.md`. Next: the Slice 4c
 learning brief and acceptance criteria review.
 
 ## 7. Planned vertical-slice roadmap
@@ -342,6 +366,25 @@ Slice 4a status (2026-11-21): validated by the owner. GSI applied to AWS (in pla
 8 min 26 s); least-privilege 16/16; `./scripts/verify-slice-04a.sh` exit 0 (248 backend, 69
 frontend tests at 100%, 9 Chromium). Evidence in
 `docs/slices/slice-04a-learner-plans-progress/implementation-evidence.md`.
+
+Owner decision (2026-11-21): Slice 4b acceptance criteria approved with the defaults:
+- events expire after 30 days;
+- USER_PREFERENCE is the only strategy;
+- retrieval takes the top 5 records, with a 2 s timeout;
+- notes are at most 280 characters;
+- the loop allows 3 model turns and 2 tool calls.
+
+Documents: `docs/slices/slice-04b-next-best-activity/`.
+
+Slice 4b status (2026-11-21): validated by the owner.
+- **What was built:** an agent that picks the next activity, checked by rules, and AgentCore
+  Memory created by Terraform (`study_planner_learners` with a USER_PREFERENCE strategy).
+- **Verification:**
+  - least privilege 20/20;
+  - `./scripts/verify-slice-04b.sh` exit 0 (321 backend and 85 frontend tests at 100%, 11 Chromium);
+  - cloud run: a record extracted in 64 s changed a suggestion from 104 to 30 minutes, and forget
+    left 0 records and 0 events.
+- **Evidence:** `docs/slices/slice-04b-next-best-activity/implementation-evidence.md`.
 
 The learner marks progress, asks for a revision, and receives a new immutable plan version. Preserve
 history and explain what changed. Introduce bounded short-term agent memory only when its ownership,

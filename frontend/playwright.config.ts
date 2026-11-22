@@ -35,7 +35,8 @@ export default defineConfig({
         MODEL_PROVIDER: process.env.MODEL_PROVIDER ?? "fake",
         ADMIN_TOKEN: E2E_ADMIN_TOKEN,
         COURSE_MATERIAL_BACKEND: "local",
-        COURSE_MATERIAL_DIR: courseMaterialDir
+        COURSE_MATERIAL_DIR: courseMaterialDir,
+        LEARNER_MEMORY_BACKEND: "local"
       }
     },
     {

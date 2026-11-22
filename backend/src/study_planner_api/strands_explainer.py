@@ -6,6 +6,7 @@ from collections.abc import Callable
 from importlib.resources import files
 from typing import Any
 
+from pydantic import BaseModel
 from strands import Agent, tool
 from strands.hooks import BeforeModelCallEvent, BeforeToolCallEvent, HookProvider, HookRegistry
 from strands.types.exceptions import (
@@ -63,31 +64,60 @@ class _TurnLimitReached(Exception):
 
 
 class LoopLimits(HookProvider):
-    """Strands hooks that bound the agent loop: model turns and searches per plan."""
+    """Strands hooks that bound an agent loop: model turns, and calls of its one tool."""
 
-    def __init__(self, search: CourseSearch) -> None:
-        self._search = search
+    def __init__(
+        self,
+        max_turns: int = MAX_MODEL_TURNS,
+        tool_name: str = SEARCH_TOOL_NAME,
+        max_tool_calls: int = MAX_SEARCHES,
+        limit_message: str = SEARCH_LIMIT_MESSAGE,
+    ) -> None:
+        self._max_turns = max_turns
+        self._tool_name = tool_name
+        self._max_tool_calls = max_tool_calls
+        self._limit_message = limit_message
         self.model_turns = 0
-        self.searches_allowed = 0
+        self.tool_calls_allowed = 0
 
     def register_hooks(self, registry: HookRegistry, **kwargs: Any) -> None:
         registry.add_callback(BeforeModelCallEvent, self.before_model_call)
         registry.add_callback(BeforeToolCallEvent, self.before_tool_call)
 
     def before_model_call(self, event: BeforeModelCallEvent) -> None:
-        if self.model_turns >= MAX_MODEL_TURNS:
-            raise _TurnLimitReached(f"more than {MAX_MODEL_TURNS} model turns")
+        if self.model_turns >= self._max_turns:
+            raise _TurnLimitReached(f"more than {self._max_turns} model turns")
         self.model_turns += 1
 
     def before_tool_call(self, event: BeforeToolCallEvent) -> None:
         # Strands runs a turn's tool calls concurrently, so a slot is reserved here, before any
-        # search runs, rather than read from the count of completed searches.
-        if event.tool_use["name"] != SEARCH_TOOL_NAME:
+        # tool runs, rather than read from the count of completed calls.
+        if event.tool_use["name"] != self._tool_name:
             return
-        if self.searches_allowed >= MAX_SEARCHES:
-            event.cancel_tool = SEARCH_LIMIT_MESSAGE
+        if self.tool_calls_allowed >= self._max_tool_calls:
+            event.cancel_tool = self._limit_message
         else:
-            self.searches_allowed += 1
+            self.tool_calls_allowed += 1
+
+
+def run_structured[T: BaseModel](
+    agent: Any, prompt: str, output_model: type[T], cancel: threading.Event
+) -> Any:
+    """Run a bounded agent for one structured answer, mapping Strands failures to the
+    explainer errors the callers turn into labelled fallbacks."""
+    try:
+        result = agent(prompt, structured_output_model=output_model, cancel_signal=cancel)
+    except EventLoopException as error:
+        if isinstance(error.original_exception, _TurnLimitReached):
+            raise ExplainerTurnLimitError(str(error)) from error
+        raise
+    except MaxTokensReachedException as error:
+        raise ExplainerOutputLimitError("model stopped at its output-token limit") from error
+    except StructuredOutputException as error:
+        raise ExplainerOutputError("model output did not match the schema") from error
+    if not isinstance(result.structured_output, output_model):
+        raise ExplainerOutputError("model returned no structured output")
+    return result
 
 
 def search_tool(search: CourseSearch) -> AgentTool:
@@ -147,26 +177,13 @@ class StrandsPlanExplainer:
     def explain(
         self, request: ExplanationRequest, cancel: threading.Event, search: CourseSearch
     ) -> ExplainerResult:
-        limits = LoopLimits(search)
+        limits = LoopLimits()
         agent = self._agent_factory(search, limits)
-        try:
-            result = agent(
-                _user_prompt(request),
-                structured_output_model=PlanExplanation,
-                cancel_signal=cancel,
-            )
-        except EventLoopException as error:
-            if isinstance(error.original_exception, _TurnLimitReached):
-                raise ExplainerTurnLimitError(str(error)) from error
-            raise
-        except MaxTokensReachedException as error:
-            raise ExplainerOutputLimitError("model stopped at its output-token limit") from error
-        except StructuredOutputException as error:
-            raise ExplainerOutputError("model output did not match the schema") from error
-        output = result.structured_output
-        if not isinstance(output, PlanExplanation):
-            raise ExplainerOutputError("model returned no structured output")
+        result = run_structured(agent, _user_prompt(request), PlanExplanation, cancel)
         usage = result.metrics.accumulated_usage
         return ExplainerResult(
-            output, usage["inputTokens"], usage["outputTokens"], model_turns=limits.model_turns
+            result.structured_output,
+            usage["inputTokens"],
+            usage["outputTokens"],
+            model_turns=limits.model_turns,
         )

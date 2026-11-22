@@ -12,6 +12,7 @@ for _name in (
     "DATA_BACKEND",
     "COURSE_MATERIAL_BACKEND",
     "ADMIN_TOKEN",
+    "LEARNER_MEMORY_BACKEND",
 ):
     os.environ.pop(_name, None)
 # Local course material defaults to a fresh empty folder, never the developer's own material.
@@ -23,6 +24,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from study_planner_api.learner_memory import InProcessLearnerMemory
 from study_planner_api.main import create_app
 from study_planner_api.telemetry import SanitizingSpanExporter, install_telemetry
 from tests.doubles import LEARNER_HEADERS, FakePlanRepository, material_service
@@ -43,9 +45,20 @@ def repository() -> FakePlanRepository:
 
 
 @pytest.fixture
-def client(repository: FakePlanRepository) -> Iterator[TestClient]:
-    """Return a test client with isolated persistence and in-memory tracing."""
-    app = create_app(repository, tracer_provider=TEST_PROVIDER, course_material=material_service())
+def memory() -> InProcessLearnerMemory:
+    """Return a fresh in-process learner memory for every test."""
+    return InProcessLearnerMemory()
+
+
+@pytest.fixture
+def client(repository: FakePlanRepository, memory: InProcessLearnerMemory) -> Iterator[TestClient]:
+    """Return a test client with isolated persistence, memory and in-memory tracing."""
+    app = create_app(
+        repository,
+        tracer_provider=TEST_PROVIDER,
+        course_material=material_service(),
+        learner_memory=memory,
+    )
     with TestClient(app, headers=LEARNER_HEADERS) as test_client:
         yield test_client
 

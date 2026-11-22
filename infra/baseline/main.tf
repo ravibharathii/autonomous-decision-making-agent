@@ -103,6 +103,20 @@ resource "aws_iam_role_policy" "app" {
         Resource = aws_bedrockagent_knowledge_base.courses.arn
       },
       {
+        Sid    = "LearnerMemoryDataOnly"
+        Effect = "Allow"
+        Action = [
+          "bedrock-agentcore:CreateEvent",
+          "bedrock-agentcore:ListEvents",
+          "bedrock-agentcore:DeleteEvent",
+          "bedrock-agentcore:ListSessions",
+          "bedrock-agentcore:RetrieveMemoryRecords",
+          "bedrock-agentcore:ListMemoryRecords",
+          "bedrock-agentcore:BatchDeleteMemoryRecords",
+        ]
+        Resource = aws_bedrockagentcore_memory.learners.arn
+      },
+      {
         Sid      = "ExportSpans"
         Effect   = "Allow"
         Action   = ["xray:PutSpans", "xray:PutTraceSegments"]

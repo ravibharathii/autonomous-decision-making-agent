@@ -1,12 +1,16 @@
 """Select the plan explainer from configuration: fake, local (Ollama) or cloud (Bedrock)."""
 
 from collections.abc import Mapping
+from typing import Any
 
 from strands.models.bedrock import BedrockModel
 from strands.models.ollama import OllamaModel
 
 from study_planner_api.explainer import PlanExplainer
+from study_planner_api.fake_chooser import FakeActivityChooser
 from study_planner_api.fake_explainer import FakePlanExplainer
+from study_planner_api.next_activity import ActivityChooser
+from study_planner_api.strands_chooser import StrandsActivityChooser
 from study_planner_api.strands_explainer import StrandsPlanExplainer
 
 DEFAULT_MAX_OUTPUT_TOKENS = 4096
@@ -24,30 +28,50 @@ def _required(env: Mapping[str, str], name: str) -> str:
     return value
 
 
-def build_explainer(env: Mapping[str, str]) -> PlanExplainer:
-    """Build the configured explainer, failing fast on unknown or incomplete settings."""
-    provider = env.get("MODEL_PROVIDER", "fake").strip()
-    if provider == "fake":
-        return FakePlanExplainer()
+def _strands_model(env: Mapping[str, str], provider: str) -> tuple[Any, str]:
+    """The configured Strands model and its ID, shared by the explainer and the chooser."""
     if provider == "ollama":
         model_id = _required(env, "OLLAMA_MODEL")
-        model = OllamaModel(
+        model: Any = OllamaModel(
             env.get("OLLAMA_HOST", "http://localhost:11434"),
             model_id=model_id,
             max_tokens=model_max_tokens(env),
         )
-        return StrandsPlanExplainer(model, "ollama", model_id)
-    if provider == "bedrock":
-        model_id = _required(env, "BEDROCK_MODEL_ID")
-        bedrock = BedrockModel(
-            region_name=env.get("BEDROCK_REGION", "us-east-2"),
-            model_id=model_id,
-            max_tokens=model_max_tokens(env),
-        )
-        return StrandsPlanExplainer(bedrock, "bedrock", model_id)
-    raise ProviderConfigurationError(
-        f"MODEL_PROVIDER must be one of {', '.join(PROVIDERS)}; got '{provider}'"
+        return model, model_id
+    model_id = _required(env, "BEDROCK_MODEL_ID")
+    model = BedrockModel(
+        region_name=env.get("BEDROCK_REGION", "us-east-2"),
+        model_id=model_id,
+        max_tokens=model_max_tokens(env),
     )
+    return model, model_id
+
+
+def _provider(env: Mapping[str, str]) -> str:
+    provider = env.get("MODEL_PROVIDER", "fake").strip()
+    if provider not in PROVIDERS:
+        raise ProviderConfigurationError(
+            f"MODEL_PROVIDER must be one of {', '.join(PROVIDERS)}; got '{provider}'"
+        )
+    return provider
+
+
+def build_explainer(env: Mapping[str, str]) -> PlanExplainer:
+    """Build the configured explainer, failing fast on unknown or incomplete settings."""
+    provider = _provider(env)
+    if provider == "fake":
+        return FakePlanExplainer()
+    model, model_id = _strands_model(env, provider)
+    return StrandsPlanExplainer(model, provider, model_id)
+
+
+def build_chooser(env: Mapping[str, str]) -> ActivityChooser:
+    """Build the next-activity chooser on the same provider as the explainer (Slice 4b)."""
+    provider = _provider(env)
+    if provider == "fake":
+        return FakeActivityChooser()
+    model, model_id = _strands_model(env, provider)
+    return StrandsActivityChooser(model, provider, model_id)
 
 
 def planner_timeout_seconds(env: Mapping[str, str]) -> float:

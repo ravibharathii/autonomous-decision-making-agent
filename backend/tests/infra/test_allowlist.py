@@ -156,3 +156,41 @@ def test_knowledge_bases_must_be_vector_type_on_s3_vectors(after: dict[str, obje
         "aws_bedrockagent_knowledge_base.this: knowledge bases must be VECTOR type stored in "
         "S3_VECTORS (ADR 0002)"
     ]
+
+
+def test_agentcore_memory_with_short_expiry_and_a_built_in_strategy_passes() -> None:
+    assert (
+        check_plan(
+            plan(
+                change("aws_bedrockagentcore_memory", {"event_expiry_duration": 30}),
+                change("aws_bedrockagentcore_memory_strategy", {"type": "USER_PREFERENCE"}),
+            )
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    ("resource_type", "after", "message"),
+    [
+        (
+            "aws_bedrockagentcore_memory",
+            {"event_expiry_duration": 90},
+            "memory events must expire within 30 days",
+        ),
+        (
+            "aws_bedrockagentcore_memory",
+            {"event_expiry_duration": 30, "memory_execution_role_arn": "arn:aws:iam::1:role/x"},
+            "memory must not run models in our account (no execution role)",
+        ),
+        (
+            "aws_bedrockagentcore_memory_strategy",
+            {"type": "CUSTOM"},
+            "memory strategies must be built in (custom ones bill model use)",
+        ),
+    ],
+)
+def test_agentcore_memory_settings_are_checked(
+    resource_type: str, after: dict[str, object], message: str
+) -> None:
+    assert check_plan(plan(change(resource_type, after))) == [f"{resource_type}.this: {message}"]

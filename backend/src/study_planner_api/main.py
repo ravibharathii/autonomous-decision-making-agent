@@ -28,9 +28,24 @@ from study_planner_api.curricula import CurriculumNotFoundError, get_curriculum,
 from study_planner_api.domain import PlanPage, PlanRequest, StudyPlan, TopicProgress
 from study_planner_api.dynamodb_repository import repository_factory, table_factory
 from study_planner_api.explainer import PlanExplainer, explain_plan
+from study_planner_api.learner_memory import (
+    NOTE_MAX_LENGTH,
+    LearnerMemory,
+    MemoryEvent,
+    forget,
+    learner_memory_factory,
+    recall,
+    remember,
+)
 from study_planner_api.logging_config import configure_logging
+from study_planner_api.next_activity import (
+    ActivityChooser,
+    Suggestion,
+    suggest_next_activity,
+    topic_title,
+)
 from study_planner_api.planner import create_plan
-from study_planner_api.providers import build_explainer, planner_timeout_seconds
+from study_planner_api.providers import build_chooser, build_explainer, planner_timeout_seconds
 from study_planner_api.repository import (
     InvalidCursorError,
     PlanAlreadyExistsError,
@@ -149,6 +164,49 @@ class ProgressResponse(BaseModel):
     updated_at: str
 
 
+class NextActivityResponse(BaseModel):
+    """The one activity to study next, and how it was chosen."""
+
+    plan_complete: bool
+    topic_id: str | None
+    title: str | None
+    reason: str | None
+    minutes: int | None
+    source: str
+    fallback_reason: str | None
+    memory_records_used: int
+    memory_status: str
+    provider: str
+    model_id: str
+    prompt_version: str
+    latency_ms: int
+    input_tokens: int | None
+    output_tokens: int | None
+    model_turns: int | None
+
+
+Reaction = Literal["good", "too_hard", "not_now"]
+REACTION_WORDS: dict[str, str] = {
+    "good": "a good pick for me",
+    "too_hard": "too hard for me right now",
+    "not_now": "not now",
+}
+
+
+class FeedbackRequest(BaseModel):
+    """A learner's reaction to a suggestion."""
+
+    topic_id: Annotated[str, Field(min_length=1, max_length=100)]
+    reaction: Reaction
+    note: Annotated[str | None, Field(max_length=NOTE_MAX_LENGTH)] = None
+
+
+class FeedbackResponse(BaseModel):
+    """Whether the reaction reached the learner's memory."""
+
+    remembered: bool
+
+
 LearnerHeader = Annotated[str | None, Header(alias="X-Learner-Id")]
 
 
@@ -208,6 +266,8 @@ def create_app(
     tracer_provider: TracerProvider | None = _FROM_ENVIRONMENT,
     course_material: CourseMaterialService | None = None,
     admin_token: str | None = _FROM_ENVIRONMENT,
+    chooser: ActivityChooser | None = None,
+    learner_memory: LearnerMemory | None = None,
 ) -> FastAPI:
     """Create an application with injectable persistence, explainer and tracing.
 
@@ -215,6 +275,8 @@ def create_app(
     """
     configure_logging(os.environ)
     plan_explainer = explainer or build_explainer(os.environ)
+    activity_chooser = chooser or build_chooser(os.environ)
+    make_memory = learner_memory_factory(os.environ)
     explain_timeout = timeout_seconds or planner_timeout_seconds(os.environ)
     make_repository = repository_factory(os.environ)
     make_course_material = course_material_factory(os.environ, table_factory(os.environ))
@@ -242,11 +304,12 @@ def create_app(
     application.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
-        allow_methods=["GET", "POST", "PUT"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type", "Authorization", "X-Learner-Id"],
     )
     application.state.repository = repository
     application.state.course_material = course_material
+    application.state.learner_memory = learner_memory
 
     def plans() -> PlanRepository:
         if application.state.repository is None:
@@ -257,6 +320,17 @@ def create_app(
         if application.state.course_material is None:
             application.state.course_material = make_course_material()
         return cast(CourseMaterialService, application.state.course_material)
+
+    def memory() -> LearnerMemory:
+        if application.state.learner_memory is None:
+            application.state.learner_memory = make_memory()
+        return cast(LearnerMemory, application.state.learner_memory)
+
+    def owned_plan(plan_id: UUID, learner_id: str) -> StudyPlan:
+        plan = plans().get(str(plan_id))
+        if plan is None or plan.learner_id != learner_id:
+            raise HTTPException(status_code=404, detail="Plan was not found")
+        return plan
 
     application.include_router(admin_router(material, token))
 
@@ -335,9 +409,7 @@ def create_app(
         plan_id: UUID, topic_id: str, payload: ProgressRequest, x_learner_id: LearnerHeader = None
     ) -> ProgressResponse:
         learner_id = _learner(x_learner_id)
-        plan = plans().get(str(plan_id))
-        if plan is None or plan.learner_id != learner_id:
-            raise HTTPException(status_code=404, detail="Plan was not found")
+        plan = owned_plan(plan_id, learner_id)
         if topic_id not in {activity.topic_id for activity in plan.activities}:
             raise HTTPException(status_code=404, detail="Topic was not found in this plan")
         progress = TopicProgress(topic_id, payload.status, _now())
@@ -353,6 +425,78 @@ def create_app(
         )
         return ProgressResponse(**progress.__dict__)
 
+    @application.post("/plans/{plan_id}/next-activity", response_model=NextActivityResponse)
+    def post_next_activity(
+        plan_id: UUID, x_learner_id: LearnerHeader = None
+    ) -> NextActivityResponse:
+        learner_id = _learner(x_learner_id)
+        plan = owned_plan(plan_id, learner_id)
+        curriculum = get_curriculum(plan.subject_id)
+        memories, memory_status = recall(
+            memory(),
+            learner_id,
+            f"Study preferences for choosing the next activity toward: {plan.goal}",
+        )
+        with tracer.start_as_current_span("next_activity.suggest"):
+            suggestion = suggest_next_activity(
+                plan, curriculum, activity_chooser, tuple(memories), explain_timeout
+            )
+        if not suggestion.plan_complete:
+            write_status = remember(
+                memory(), learner_id, plan.plan_id, MemoryEvent("ASSISTANT", _said(suggestion))
+            )
+            if memory_status == "ok":
+                memory_status = write_status
+        logger.info(
+            "next_activity_suggested plan_id=%s topic_id=%s source=%s fallback_reason=%s "
+            "memory_status=%s memory_records_used=%s",
+            plan.plan_id,
+            suggestion.topic_id,
+            suggestion.source,
+            suggestion.fallback_reason,
+            memory_status,
+            suggestion.memory_records_used,
+        )
+        return NextActivityResponse(**suggestion.__dict__, memory_status=memory_status)
+
+    @application.post("/plans/{plan_id}/next-activity/feedback", response_model=FeedbackResponse)
+    def post_feedback(
+        plan_id: UUID, payload: FeedbackRequest, x_learner_id: LearnerHeader = None
+    ) -> FeedbackResponse:
+        learner_id = _learner(x_learner_id)
+        plan = owned_plan(plan_id, learner_id)
+        if payload.topic_id not in {activity.topic_id for activity in plan.activities}:
+            raise HTTPException(status_code=404, detail="Topic was not found in this plan")
+        text = (
+            f"My reaction to your suggestion of {topic_title(payload.topic_id)}: "
+            f"{REACTION_WORDS[payload.reaction]}."
+        )
+        if payload.note:
+            text += f" Note: {payload.note}"
+        status = remember(memory(), learner_id, plan.plan_id, MemoryEvent("USER", text))
+        logger.info(
+            "next_activity_feedback plan_id=%s topic_id=%s reaction=%s",
+            plan.plan_id,
+            payload.topic_id,
+            payload.reaction,
+        )
+        return FeedbackResponse(remembered=status == "ok")
+
+    @application.delete("/learner/memory", status_code=204)
+    def delete_learner_memory(x_learner_id: LearnerHeader = None) -> Response:
+        learner_id = _learner(x_learner_id)
+        try:
+            forgotten = forget(memory(), learner_id)
+        except Exception as error:
+            logger.warning("learner_memory_forget_failed error_type=%s", type(error).__name__)
+            raise HTTPException(
+                status_code=503, detail="Your memory could not be erased. Please try again."
+            ) from error
+        logger.info(
+            "learner_memory_forgotten records=%s events=%s", forgotten.records, forgotten.events
+        )
+        return Response(status_code=204)
+
     @application.get("/plans/{plan_id}", response_model=PlanResponse)
     def get_plan(plan_id: UUID, response: Response) -> PlanResponse:
         plan = plans().get(str(plan_id))
@@ -364,6 +508,13 @@ def create_app(
     if provider is not None:
         FastAPIInstrumentor.instrument_app(application, tracer_provider=provider)
     return application
+
+
+def _said(suggestion: Suggestion) -> str:
+    return (
+        f"Suggested next activity: {suggestion.title}, {suggestion.minutes} minutes. "
+        f"Reason: {suggestion.reason}"
+    )
 
 
 def _traced(body: PlanResponse, response: Response) -> PlanResponse:

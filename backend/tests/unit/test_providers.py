@@ -8,13 +8,16 @@ from strands.models.ollama import OllamaModel
 
 from study_planner_api.course_material import RetrievedChunk
 from study_planner_api.explainer import CourseSearch, ExplanationRequest
+from study_planner_api.fake_chooser import FakeActivityChooser
 from study_planner_api.fake_explainer import FakePlanExplainer
 from study_planner_api.providers import (
     ProviderConfigurationError,
+    build_chooser,
     build_explainer,
     model_max_tokens,
     planner_timeout_seconds,
 )
+from study_planner_api.strands_chooser import StrandsActivityChooser
 from study_planner_api.strands_explainer import StrandsPlanExplainer
 from tests.doubles import FakeRetriever, chunk, material_service
 
@@ -134,3 +137,33 @@ def test_fake_explainer_leaves_topics_uncited_without_material() -> None:
     result = FakePlanExplainer().explain(request(), threading.Event(), search())
 
     assert all(item.citations == [] for item in result.explanation.activities)
+
+
+@pytest.mark.parametrize(
+    ("env", "provider", "model_type"),
+    [
+        ({"MODEL_PROVIDER": "ollama", "OLLAMA_MODEL": "m"}, "ollama", OllamaModel),
+        (
+            {"MODEL_PROVIDER": "bedrock", "BEDROCK_MODEL_ID": "example.model"},
+            "bedrock",
+            BedrockModel,
+        ),
+    ],
+)
+def test_the_chooser_uses_the_same_model_provider(
+    env: dict[str, str], provider: str, model_type: type
+) -> None:
+    chooser = build_chooser(env)
+
+    assert isinstance(chooser, StrandsActivityChooser)
+    assert chooser.provider == provider
+    assert isinstance(chooser.model, model_type)
+
+
+def test_the_fake_chooser_is_the_default() -> None:
+    assert isinstance(build_chooser({}), FakeActivityChooser)
+
+
+def test_the_chooser_rejects_an_unknown_provider() -> None:
+    with pytest.raises(ProviderConfigurationError):
+        build_chooser({"MODEL_PROVIDER": "nope"})

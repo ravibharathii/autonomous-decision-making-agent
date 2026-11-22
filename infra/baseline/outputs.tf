@@ -25,3 +25,7 @@ output "knowledge_base_id" {
 output "data_source_id" {
   value = aws_bedrockagent_data_source.documents.data_source_id
 }
+
+output "learner_memory_id" {
+  value = aws_bedrockagentcore_memory.learners.id
+}
