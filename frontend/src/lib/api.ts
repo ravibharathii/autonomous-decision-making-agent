@@ -291,3 +291,105 @@ export async function getVersion(planId: string, version: number): Promise<Plan>
   }
   return response.json() as Promise<Plan>;
 }
+
+// --- Slice 5b: the GitHub study log, posted only after the learner approves it ---------------
+
+export type StudyLogStatus =
+  | "awaiting_approval"
+  | "rejected"
+  | "expired"
+  | "sending"
+  | "sent"
+  | "failed"
+  | "unknown";
+
+export type StudyLogEvent = {
+  sequence: number;
+  type: string;
+  at: string;
+  actor: string;
+  content_sha256: string;
+  github_status: number | null;
+  issue_number: number | null;
+  reason: string | null;
+};
+
+export type StudyLog = {
+  log_id: string;
+  plan_id: string;
+  repository: string;
+  status: StudyLogStatus;
+  title: string;
+  body: string;
+  content_sha256: string;
+  source: "agent" | "template";
+  fallback_reason: string | null;
+  provider: string;
+  model_id: string;
+  prompt_version: string;
+  created_at: string;
+  expires_at: string;
+  sending_at: string | null;
+  issue_number: number | null;
+  issue_url: string | null;
+  failure_reason: string | null;
+  retryable: boolean;
+  events: StudyLogEvent[];
+};
+
+// A refused or failed study log request; it may carry the log to show and how long to wait.
+export class StudyLogError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly log: StudyLog | null,
+    readonly retryAfter: number | null
+  ) {
+    super(message);
+  }
+}
+
+async function studyLogRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(`${API_URL}/plans/${path}`, {
+    ...init,
+    headers: { ...(init.body ? { "Content-Type": "application/json" } : {}), "X-Learner-Id": learnerId() }
+  });
+  if (response.ok) {
+    return response.json() as Promise<T>;
+  }
+  const payload = (await response.json().catch(() => ({}))) as { detail?: unknown };
+  const detail = payload.detail;
+  if (typeof detail === "string") {
+    throw new StudyLogError(detail, response.status, null, null);
+  }
+  const known = detail as { message?: string; log?: StudyLog; retry_after?: number } | undefined;
+  const message = typeof known?.message === "string" ? known.message : "The study log request failed.";
+  throw new StudyLogError(message, response.status, known?.log ?? null, known?.retry_after ?? null);
+}
+
+export function draftStudyLog(planId: string, note?: string): Promise<StudyLog> {
+  const trimmed = note?.trim();
+  return studyLogRequest(`${planId}/study-logs`, {
+    method: "POST",
+    body: JSON.stringify(trimmed ? { note: trimmed } : {})
+  });
+}
+
+export function decideStudyLog(
+  planId: string,
+  log: StudyLog,
+  decision: "approve" | "reject"
+): Promise<StudyLog> {
+  return studyLogRequest(`${planId}/study-logs/${log.log_id}/decision`, {
+    method: "POST",
+    body: JSON.stringify({ decision, content_sha256: log.content_sha256 })
+  });
+}
+
+export function retryStudyLog(planId: string, logId: string): Promise<StudyLog> {
+  return studyLogRequest(`${planId}/study-logs/${logId}/retry`, { method: "POST" });
+}
+
+export function listStudyLogs(planId: string): Promise<StudyLog[]> {
+  return studyLogRequest(`${planId}/study-logs`);
+}

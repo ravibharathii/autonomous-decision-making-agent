@@ -290,7 +290,33 @@ discovers tools once per process (lock + one shared client), checks them against
 `--fake`/`--local` run the same `run_tool` in-process with an offline feed. Least-privilege
 25/25; `./scripts/verify-slice-05a.sh` exit 0 (432 backend, 101 frontend tests at 100%, 14
 Chromium). Evidence in `docs/slices/slice-05a-gateway-read-tools/implementation-evidence.md`.
-Next: the Slice 5b learning brief and acceptance criteria review.
+### Slice 5b — a GitHub study log, posted only after approval: validated by the owner on 2026-11-22
+
+- **Drafting:** `POST /plans/{id}/study-logs`. A drafter agent (Haiku, 1 turn, **no tools**)
+  proposes a title and body. Code checks them: no `@mention`, no HTML, no links except the
+  plan's own, no learner ID. Otherwise a labelled template is used.
+- **Approval:** the learner sees the exact text and repository. `…/decision` must repeat the
+  draft's SHA-256.
+- **Sending:**
+  - the log moves `awaiting_approval → sending` by a conditional transaction, then
+    `sent | failed | unknown`;
+  - `…/retry` waits 60 s after an unknown outcome and looks for the `study-log-id` marker before
+    creating anything;
+  - every change writes append-only `LOG#id#EVENT#nnn` items.
+- **GitHub path:** a Gateway OpenAPI target `github-study-log`, with the repository fixed in its
+  paths and outbound auth from an AgentCore Identity API-key provider (key via write-only
+  `api_key_wo`). The gateway has `exception_level = DEBUG`, so the app can read GitHub's status.
+- **Tool classes:** model tools go through `call()`; app-only GitHub tools go through
+  `call_app_only()`.
+- **Verification:**
+  - least privilege 31/31;
+  - `./scripts/verify-slice-05b.sh` exit 0 (552 backend and 121 frontend tests at 100%, 16
+    Chromium);
+  - cloud check: issue #2 posted, draft about $0.0026.
+- **Evidence:** `docs/slices/slice-05b-github-study-log/implementation-evidence.md`.
+- **Validation:** the owner validated 5b in the browser on 2026-11-22, in fake and in cloud
+  mode.
+- **Next:** the Slice 5c learning brief and acceptance criteria review.
 
 ## 7. Planned vertical-slice roadmap
 
@@ -477,6 +503,33 @@ Slice 5a status (2026-11-22): validated by the owner.
   - `./scripts/verify-slice-05a.sh` exit 0 (432 backend and 101 frontend tests at 100%, 14 Chromium);
   - cloud run: 4 Haiku plans, real updates attached in 2 of them, about $0.013 per plan.
 - **Evidence:** `docs/slices/slice-05a-gateway-read-tools/implementation-evidence.md`.
+
+Owner decision (2026-11-22): Slice 5b learning brief and acceptance criteria approved with the
+defaults D1 to D8:
+- the agent drafts, with a template fallback;
+- drafts cannot be edited;
+- drafts expire after 24 h;
+- 1 pending draft per plan, and at most 3 sent logs per plan per day;
+- the token is a fine-grained personal access token for one private sandbox repository (Issues
+  read and write, 30 days), supplied through the write-only `api_key_wo`;
+- no Cedar policy;
+- an in-process fake GitHub for `--fake` and `--local`.
+
+Design: an OpenAPI Gateway target, because Lambda targets cannot use API-key outbound auth.
+
+Documents: `docs/slices/slice-05b-github-study-log/` (including `test-plan.md`).
+
+Slice 5b status (2026-11-22): validated by the owner (fake and cloud mode). See section 6.
+Earlier step, the spike (test-plan step 0):
+- **Applied:** the Identity provider, the OpenAPI target and the gateway-role policy, with
+  4 exact-ARN IAM additions found by denials.
+- **Result:** issue #1 was posted through the Gateway. The token is absent from plan and state.
+- **Owner decisions after the spike:**
+  - a retry from `unknown` waits 60 s (AC-05 amended);
+  - the gateway keeps `exception_level = DEBUG`, and the app parses `status: NNN` (AC-04
+    amended).
+- **Evidence:** `implementation-evidence.md`.
+- **Build:** done; see section 6.
 
 The agent discovers and invokes approved tools through a narrow contract. Start with a read-only
 tool. Add an external write, such as a calendar event, only with explicit human approval,

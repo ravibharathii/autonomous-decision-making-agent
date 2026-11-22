@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from study_planner_api.curricula import list_curricula
-from study_planner_api.tool_gateway import ALLOWED_TOOLS
+from study_planner_api.tool_gateway import ALLOWED_TOOLS, MODEL_TOOLS
 
 BASELINE = Path(__file__).resolve().parents[3] / "infra" / "baseline"
 TOOLS_TF = (BASELINE / "tools.tf").read_text()
@@ -44,7 +44,8 @@ def test_the_target_declares_exactly_the_allow_listed_tools_and_inputs() -> None
             frozenset(p for p, body in properties if re.search(r"required\s+= true", body)),
             frozenset(p for p, _ in properties),
         )
-    assert declared == ALLOWED_TOOLS
+    # The Lambda target serves the model tools; the GitHub target serves the app-only ones (5b).
+    assert declared == {name: ALLOWED_TOOLS[name] for name in MODEL_TOOLS}
     assert "gateway_iam_role {}" in target
 
 

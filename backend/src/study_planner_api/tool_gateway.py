@@ -4,6 +4,10 @@ code in-process locally.
 The app never hands the model the Gateway's tool list. It discovers the tools once, checks the
 allow-listed ones against their expected inputs (failing closed), and calls them by short name.
 
+Two classes of tool (Slice 5b): MODEL_TOOLS, which agents reach through `call`, and
+APP_ONLY_TOOLS (the GitHub study log), which only the approval code reaches through
+`call_app_only`. No agent tool can reach a write.
+
 TOOLS_BACKEND=local (default): in-process, canned What's New feed, local course material, $0.
 TOOLS_BACKEND=gateway: GATEWAY_URL (https, ends in /mcp) in GATEWAY_REGION (default us-east-2),
 signed with SigV4 using the process's AWS credentials (the app role).
@@ -28,7 +32,9 @@ from mcp.client.streamable_http import streamable_http_client
 from opentelemetry import trace
 
 from study_planner_api.course_material import RetrievedChunk, Retriever
+from study_planner_api.fake_github import FakeGitHub
 from study_planner_api.local_course_material import LocalRetriever
+from study_planner_api.tool_errors import tool_error
 from study_planner_tools.handler import TARGET_SEPARATOR, run_tool
 from study_planner_tools.whats_new import canned_feed
 
@@ -39,7 +45,15 @@ ALLOWED_TOOLS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
         frozenset({"subject_id", "query", "limit"}),
     ),
     "aws_whats_new": (frozenset({"query"}), frozenset({"query"})),
+    "create_study_log_issue": (
+        frozenset({"title", "body", "labels"}),
+        frozenset({"title", "body", "labels"}),
+    ),
+    "find_study_log_issues": (frozenset(), frozenset({"labels", "state", "per_page"})),
 }
+APP_ONLY_TOOLS = frozenset({"create_study_log_issue", "find_study_log_issues"})
+MODEL_TOOLS = frozenset(ALLOWED_TOOLS) - APP_ONLY_TOOLS
+LOCAL_REPOSITORY = "local/study-log-sandbox"
 SIGNING_SERVICE = "bedrock-agentcore"
 HTTP_TIMEOUT_SECONDS = 30
 
@@ -49,6 +63,10 @@ tracer = trace.get_tracer("study_planner_api")
 
 class ToolUnavailableError(RuntimeError):
     """The Gateway cannot be reached, or its tools do not match the allow-list."""
+
+
+class ToolNotOfferedError(ToolUnavailableError):
+    """An app-only tool is not offered by the Gateway: nothing was sent."""
 
 
 class ToolGatewayConfigurationError(ValueError):
@@ -68,13 +86,15 @@ def _matches(tool: Any, name: str) -> bool:
 def _parse(result: Any) -> dict[str, Any]:
     text = next((block.text for block in result.content if hasattr(block, "text")), "")
     if result.is_error:
-        return {"error": text or "Tool error"}
+        return tool_error(text)
     structured = result.structured_content
     if isinstance(structured, dict):
         inner = structured.get("result", structured)
         if isinstance(inner, dict):
             return inner
     data = json.loads(text)
+    if isinstance(data, list):
+        return {"items": data}
     return data if isinstance(data, dict) else {"error": "Unexpected tool result"}
 
 
@@ -114,9 +134,14 @@ class McpToolGateway:
                 if any(_matches(tool, name) for tool in tools)
             }
             span.set_attribute("gateway.tools", sorted(tool.name for tool in tools))
-            if set(names) != set(ALLOWED_TOOLS):
+            if not MODEL_TOOLS <= set(names):
                 span.set_attribute("gateway.status", "mismatch")
                 raise ToolUnavailableError("Gateway tools do not match the allow-list")
+            missing = sorted(APP_ONLY_TOOLS - set(names))
+            if missing:
+                # Plans keep working; only the study log's sends are refused (AC-02, 5b).
+                span.set_attribute("gateway.app_only_missing", missing)
+                logger.warning("gateway_app_only_tools_missing names=%s", ",".join(missing))
             ignored = sorted(set(tool.name for tool in tools) - set(names.values()))
             if ignored:
                 logger.info("gateway_tools_ignored names=%s", ",".join(ignored))
@@ -124,9 +149,25 @@ class McpToolGateway:
         return names
 
     def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
-        if tool not in ALLOWED_TOOLS:
+        """The agents' door: model tools only."""
+        if tool not in MODEL_TOOLS:
             raise ToolUnavailableError(f"Tool '{tool}' is not allowed")
-        full_name = self._discover()[tool]
+        return self._invoke(tool, self._discover()[tool], arguments)
+
+    def offers(self, tool: str) -> bool:
+        """Whether the Gateway offers this allow-listed tool with the expected inputs."""
+        return tool in self._discover()
+
+    def call_app_only(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """The approval code's door: app-only tools, never handed to an agent."""
+        if tool not in APP_ONLY_TOOLS:
+            raise ToolUnavailableError(f"Tool '{tool}' is not allowed")
+        names = self._discover()
+        if tool not in names:
+            raise ToolNotOfferedError(f"Tool '{tool}' is not offered by the gateway")
+        return self._invoke(tool, names[tool], arguments)
+
+    def _invoke(self, tool: str, full_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         with tracer.start_as_current_span("gateway.call") as span:
             span.set_attribute("gateway.tool", tool)
             try:
@@ -135,7 +176,11 @@ class McpToolGateway:
                 span.set_attribute("gateway.status", "unavailable")
                 raise ToolUnavailableError(f"Tool '{tool}' could not be called") from error
             span.set_attribute("gateway.status", "error" if "error" in result else "ok")
-            span.set_attribute("gateway.results", len(result.get("results", [])))
+            if "status" in result:
+                span.set_attribute("gateway.http_status", result["status"])
+            span.set_attribute(
+                "gateway.results", len(result.get("results", result.get("items", [])))
+            )
             return result
 
 
@@ -147,12 +192,27 @@ class LocalToolGateway:
         subjects: Sequence[str],
         retriever: Retriever,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        github: FakeGitHub | None = None,
     ) -> None:
         self._subjects = list(subjects)
         self._retriever = retriever
         self._now = now
+        self.github = github or FakeGitHub(LOCAL_REPOSITORY)
+
+    def offers(self, tool: str) -> bool:
+        return tool in ALLOWED_TOOLS
+
+    def call_app_only(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        if tool not in APP_ONLY_TOOLS:
+            raise ToolUnavailableError(f"Tool '{tool}' is not allowed")
+        try:
+            return self.github.run(tool, arguments)
+        except TimeoutError as error:
+            raise ToolUnavailableError(f"Tool '{tool}' timed out") from error
 
     def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        if tool in APP_ONLY_TOOLS:
+            raise ToolUnavailableError(f"Tool '{tool}' is not allowed")
         now = self._now()
         return run_tool(
             tool,

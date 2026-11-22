@@ -45,7 +45,12 @@ from study_planner_api.next_activity import (
     topic_title,
 )
 from study_planner_api.planner import create_plan
-from study_planner_api.providers import build_chooser, build_explainer, planner_timeout_seconds
+from study_planner_api.providers import (
+    build_chooser,
+    build_drafter,
+    build_explainer,
+    planner_timeout_seconds,
+)
 from study_planner_api.repository import (
     InvalidCursorError,
     PlanAlreadyExistsError,
@@ -61,6 +66,10 @@ from study_planner_api.revision import (
     changed_constraints,
     revise_plan,
 )
+from study_planner_api.study_log import StudyLogDrafter
+from study_planner_api.study_log_api import repository_name, study_log_router
+from study_planner_api.study_log_repository import DynamoDBStudyLogRepository
+from study_planner_api.study_log_service import AppTools, StudyLogRepository, StudyLogService
 from study_planner_api.telemetry import build_tracer_provider, install_telemetry
 from study_planner_api.tool_gateway import tool_gateway_factory
 
@@ -362,6 +371,8 @@ def create_app(
     chooser: ActivityChooser | None = None,
     learner_memory: LearnerMemory | None = None,
     tools: ToolGateway | None = None,
+    study_logs: StudyLogRepository | None = None,
+    drafter: StudyLogDrafter | None = None,
 ) -> FastAPI:
     """Create an application with injectable persistence, explainer and tracing.
 
@@ -370,6 +381,8 @@ def create_app(
     configure_logging(os.environ)
     plan_explainer = explainer or build_explainer(os.environ)
     activity_chooser = chooser or build_chooser(os.environ)
+    study_log_drafter = drafter or build_drafter(os.environ)
+    study_log_repository = repository_name(os.environ)
     make_memory = learner_memory_factory(os.environ)
     subjects = [curriculum.subject_id for curriculum in list_curricula()]
     make_tools = tool_gateway_factory(os.environ, subjects)
@@ -380,8 +393,10 @@ def create_app(
         if not shared:
             shared.append(make_tools())
         return shared[0]
+
     explain_timeout = timeout_seconds or planner_timeout_seconds(os.environ)
     make_repository = repository_factory(os.environ)
+    make_table = table_factory(os.environ)
     make_course_material = course_material_factory(
         os.environ, table_factory(os.environ), shared_tools
     )
@@ -416,6 +431,8 @@ def create_app(
     application.state.course_material = course_material
     application.state.learner_memory = learner_memory
     application.state.tools = tools
+    application.state.study_logs = study_logs
+    application.state.study_log_service = None
 
     def plans() -> PlanRepository:
         if application.state.repository is None:
@@ -443,7 +460,24 @@ def create_app(
             raise HTTPException(status_code=404, detail="Plan was not found")
         return plan
 
+    def study_log_service() -> StudyLogService:
+        """One service per process; the GitHub tools share the tools client's discovery."""
+        if application.state.study_log_service is None:
+            if application.state.study_logs is None:
+                application.state.study_logs = DynamoDBStudyLogRepository(make_table())
+            application.state.study_log_service = StudyLogService(
+                application.state.study_logs,
+                lambda: cast(AppTools, read_tools()),
+                study_log_drafter,
+                explain_timeout,
+                study_log_repository,
+            )
+        return cast(StudyLogService, application.state.study_log_service)
+
     application.include_router(admin_router(material, token))
+    application.include_router(
+        study_log_router(study_log_service, owned_plan, _learner, LearnerHeader)
+    )
 
     @application.get("/subjects", response_model=list[SubjectResponse])
     def get_subjects() -> list[SubjectResponse]:

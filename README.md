@@ -215,6 +215,26 @@ inbound authorization) that invokes one Lambda. The app signs MCP requests with 
 the Gateway's tools against an allow-list, and gives the model two narrow tools; plans can show
 **Recent AWS updates**, checked like citations. The app role no longer has `bedrock:Retrieve`.
 
+## Slice 5b: a GitHub study log, posted only after approval
+
+```bash
+./scripts/run-app.sh                    # in-process fake GitHub, $0
+./scripts/run-app.sh --cloud            # real issues in the sandbox repo (token in .env.github)
+./scripts/verify-slice-05b.sh           # every offline gate
+./scripts/cloud-study-log-check.sh      # AWS + GitHub: one real issue, about $0.03
+```
+
+The app has one write to the outside world: a GitHub "study log" issue.
+- **The draft:** on a plan, **Draft study log** asks an agent with no tools for a short log.
+  Code checks it: no `@mentions`, no HTML, no links other than the plan's own, no learner ID.
+- **The approval:** the learner sees the exact text and target repository. Nothing is posted
+  until **Approve and post**; the approval must repeat the draft's SHA-256.
+- **The token:** the Gateway posts through an OpenAPI target, using a token held by an
+  **AgentCore Identity** API-key credential provider. The app, the model, logs, traces and
+  Terraform state never see the token.
+- **No duplicates:** a conditional write, plus a marker in the issue body, mean double clicks
+  and retries after a timeout never post twice. Every step is kept as an audit event.
+
 ## Working agreement
 
 Each slice is a fully working vertical capability. We validate it before beginning the next slice.

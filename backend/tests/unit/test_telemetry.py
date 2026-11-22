@@ -95,3 +95,20 @@ def test_installing_twice_is_harmless() -> None:
     provider = TracerProvider()
     install_telemetry(provider)
     install_telemetry(provider)
+
+
+def test_github_tokens_are_redacted_wherever_they_appear() -> None:
+    sink = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(SanitizingSpanExporter(sink, True)))
+    fine_grained = "github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH"
+    with provider.get_tracer("test").start_as_current_span("tool") as span:
+        span.set_attribute("tool.error", f"rejected {fine_grained} today")
+        span.set_attribute("tool.other", "classic ghp_0123456789abcdefghijABCDEFGHIJ012345 end")
+        span.set_attribute("study_log.body.content", "Done: Runtime. github_pat is a word here.")
+
+    attributes = dict(sink.get_finished_spans()[0].attributes or {})
+
+    assert attributes["tool.error"] == "rejected [REDACTED] today"
+    assert attributes["tool.other"] == "classic [REDACTED] end"
+    assert attributes["study_log.body.content"] == "Done: Runtime. github_pat is a word here."

@@ -922,10 +922,12 @@ describe("study planner page", () => {
     expect(screen.getAllByText("Not started").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Revise this plan" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "What should I study next?" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Draft study log" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Back to the latest version" }));
     expect(await screen.findByText("Version 2 · active")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Revise this plan" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Draft study log" })).toBeInTheDocument();
   });
 
   it("picking the latest version in history leaves the read-only view", async () => {

@@ -8,10 +8,13 @@ from strands.models.ollama import OllamaModel
 
 from study_planner_api.explainer import PlanExplainer
 from study_planner_api.fake_chooser import FakeActivityChooser
+from study_planner_api.fake_drafter import FakeStudyLogDrafter
 from study_planner_api.fake_explainer import FakePlanExplainer
 from study_planner_api.next_activity import ActivityChooser
 from study_planner_api.strands_chooser import StrandsActivityChooser
+from study_planner_api.strands_drafter import StrandsStudyLogDrafter
 from study_planner_api.strands_explainer import StrandsPlanExplainer
+from study_planner_api.study_log import StudyLogDrafter
 
 DEFAULT_MAX_OUTPUT_TOKENS = 4096
 PROVIDERS = ("fake", "ollama", "bedrock")
@@ -72,6 +75,15 @@ def build_chooser(env: Mapping[str, str]) -> ActivityChooser:
         return FakeActivityChooser()
     model, model_id = _strands_model(env, provider)
     return StrandsActivityChooser(model, provider, model_id)
+
+
+def build_drafter(env: Mapping[str, str]) -> StudyLogDrafter:
+    """Build the study log drafter on the same provider as the explainer (Slice 5b)."""
+    provider = _provider(env)
+    if provider == "fake":
+        return FakeStudyLogDrafter()
+    model, model_id = _strands_model(env, provider)
+    return StrandsStudyLogDrafter(model, provider, model_id)
 
 
 def planner_timeout_seconds(env: Mapping[str, str]) -> float:

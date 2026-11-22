@@ -9,6 +9,9 @@
 #   AC-06 (5a): the app role reaches course search only through the tool Gateway: Retrieve is now
 #               denied, InvokeGateway allowed, the tool Lambda cannot be invoked directly; the
 #               admin role cannot use the Gateway. Cost: two MCP initialize calls (< $0.0001).
+#   AC-07 (5b): neither the app nor the admin role can read the GitHub token: GetResourceApiKey,
+#               GetWorkloadAccessToken and the token's secret are denied (only the gateway role,
+#               checked by infra tests, may). No value is ever printed. Cost: none.
 set -euo pipefail
 
 project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,6 +23,9 @@ data_source="$(tf_output data_source_id)"
 bucket="$(tf_output documents_bucket)"
 memory="$(tf_output learner_memory_id)"
 gateway_url="$(tf_output gateway_url)"
+github_provider="$(tf_output github_credential_provider)"
+github_secret="$(tf_output github_secret_arn)"
+gateway_workload="$(tf_output gateway_workload_identity)"
 region=us-east-2
 other_knowledge_base="ZZZZZZZZZZ"
 failures=0
@@ -105,6 +111,21 @@ invoke_tool_lambda() {
   aws lambda invoke --region "$region" --function-name study-planner-tools \
     --payload '{}' --cli-binary-format raw-in-base64-out /dev/null
 }
+# The token's secret: --query ARN, so even a wrongly allowed read would never print the value.
+read_github_secret() {
+  aws secretsmanager get-secret-value --region "$region" --secret-id "$github_secret" --query ARN
+}
+# Rejected as "Invalid workload access token" before IAM is checked: the barrier is that the role
+# cannot get a workload access token at all (get_workload_token, an IAM denial).
+get_github_key() {
+  aws bedrock-agentcore get-resource-api-key --region "$region" \
+    --workload-identity-token least-privilege-probe \
+    --resource-credential-provider-name "$github_provider" --query "length(apiKey)"
+}
+get_workload_token() {
+  aws bedrock-agentcore get-workload-access-token --region "$region" \
+    --workload-name "$gateway_workload" --query "length(workloadAccessToken)"
+}
 probe_file="$(mktemp)"
 trap 'rm -f "$probe_file"' EXIT
 echo "least-privilege probe" > "$probe_file"
@@ -133,6 +154,9 @@ expect_denied "app: update an item in another table" update_item some-other-tabl
 expect_allowed "app: write an event to the learner memory" create_event
 expect_allowed "app: search the learner memory" retrieve_memories
 expect_denied "app: delete a memory resource" delete_memory
+expect_denied "app: read the GitHub token's secret" read_github_secret
+expect_denied "app: fetch the GitHub API key (refused: no workload token)" get_github_key
+expect_denied "app: get the gateway's workload access token" get_workload_token
 
 use_role "$admin_role"
 expect_allowed "admin: list ingestion jobs" aws bedrock-agent list-ingestion-jobs \
@@ -145,5 +169,8 @@ expect_denied "admin: read the plan table" \
 expect_denied "admin: Query the plans-by-learner index" query_learner_plans
 expect_denied "admin: write an event to the learner memory" create_event
 expect_denied "admin: call the tool Gateway" gateway_probe
+expect_denied "admin: read the GitHub token's secret" read_github_secret
+expect_denied "admin: fetch the GitHub API key (refused: no workload token)" get_github_key
+expect_denied "admin: get the gateway's workload access token" get_workload_token
 
 exit "$failures"

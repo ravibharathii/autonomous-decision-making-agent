@@ -26,6 +26,7 @@ _SECRET_VALUE = re.compile(
     r"(?i)(\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"
     r"|\b[sp]k-lf-[A-Za-z0-9-]+"
     r"|\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]+"
+    r"|\bgithub_pat_[A-Za-z0-9_]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}"  # GitHub tokens (Slice 5b)
     r"|(?:aws_secret_access_key|aws_session_token)\W+\S+)"
 )
 

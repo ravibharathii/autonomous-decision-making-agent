@@ -29,3 +29,5 @@ infra/baseline/terraform.tfvars
 .course-material/
 # Slice 5a: the tool Lambda zip built by Terraform
 infra/baseline/build/
+# Slice 5b: the GitHub token for the study log (read into TF_VAR_github_token at apply time)
+.env.github

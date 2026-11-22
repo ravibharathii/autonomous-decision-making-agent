@@ -222,3 +222,25 @@ def test_provisioned_lambda_concurrency_is_banned() -> None:
         "aws_lambda_provisioned_concurrency_config.this: aws_lambda_provisioned_concurrency_config"
         " is banned (hourly charge while idle)"
     ]
+
+
+def test_an_api_key_provider_with_a_write_only_key_passes() -> None:
+    assert (
+        check_plan(
+            plan(
+                change(
+                    "aws_bedrockagentcore_api_key_credential_provider",
+                    {"name": "github-study-log", "api_key": None, "api_key_wo_version": 1},
+                )
+            )
+        )
+        == []
+    )
+
+
+def test_an_api_key_provider_whose_key_would_be_stored_in_state_fails() -> None:
+    stored = change("aws_bedrockagentcore_api_key_credential_provider", {"api_key": "secret"})
+    assert check_plan(plan(stored)) == [
+        "aws_bedrockagentcore_api_key_credential_provider.this: API keys must be set with the"
+        " write-only api_key_wo, never api_key (it is kept in state)"
+    ]

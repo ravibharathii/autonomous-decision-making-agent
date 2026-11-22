@@ -215,3 +215,46 @@ def material_service(
         retriever=retriever or FakeRetriever(),
         now=lambda: "2026-11-17T10:00:00.000Z",
     )
+
+
+class FakeStudyLogRepository:
+    """In-memory study logs with the DynamoDB contract: transitions are conditional on the
+    stored status, and events are appended, never changed."""
+
+    def __init__(self) -> None:
+        self.logs: dict[str, Any] = {}
+        self.stale_reads = 0  # the next N reads return the version from before force_status
+        self._before: dict[str, Any] = {}
+
+    def create(self, log: Any) -> None:
+        if log.log_id in self.logs:
+            raise PlanNotFoundError(log.plan_id)
+        self.logs[log.log_id] = log
+
+    def get(self, plan_id: str, log_id: str) -> Any:
+        log = self.logs.get(log_id)
+        if log is None or log.plan_id != plan_id:
+            return None
+        if self.stale_reads and log_id in self._before:
+            self.stale_reads -= 1
+            return self._before[log_id]
+        return log
+
+    def list(self, plan_id: str) -> list[Any]:
+        logs = [log for log in self.logs.values() if log.plan_id == plan_id]
+        return sorted(logs, key=lambda log: (log.created_at, log.log_id), reverse=True)
+
+    def transition(self, log: Any, expected: frozenset[str], events: tuple[Any, ...]) -> Any:
+        from study_planner_api.study_log_service import TransitionConflictError
+
+        current = self.logs[log.log_id]
+        if current.status not in expected or len(current.events) != len(log.events):
+            raise TransitionConflictError(log.log_id)
+        stored = replace(log, events=current.events + events)
+        self.logs[log.log_id] = stored
+        return stored
+
+    def force_status(self, log_id: str, status: str, **changes: Any) -> None:
+        """Simulate another request changing the log (a race, or a crash mid-send)."""
+        self._before[log_id] = self.logs[log_id]
+        self.logs[log_id] = replace(self.logs[log_id], status=status, **changes)

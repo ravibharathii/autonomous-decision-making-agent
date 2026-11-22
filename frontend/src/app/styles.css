@@ -218,3 +218,35 @@ button.link {
 .updates small {
   color: #5a6475;
 }
+
+/* Slice 5b: the study log draft, shown exactly as it will be posted */
+.study-log {
+  margin: 0 0 1rem;
+  padding: 1rem;
+  border: 1px solid #c9d7e8;
+  border-radius: 0.75rem;
+}
+
+.study-log h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.log-draft {
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  border-left: 4px solid #3b6fb6;
+  background: #f5f9ff;
+}
+
+.log-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  margin: 0 0 0.5rem;
+}
+
+.log-draft .actions {
+  display: flex;
+  gap: 0.5rem;
+}

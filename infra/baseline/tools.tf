@@ -124,6 +124,9 @@ resource "aws_bedrockagentcore_gateway" "tools" {
   role_arn        = aws_iam_role.gateway.arn
   protocol_type   = "MCP"
   authorizer_type = "AWS_IAM"
+  # Slice 5b: pass the target's HTTP status (for example GitHub's 401) through to the caller.
+  # The only caller is the app role (IAM); the app keeps the status and drops the text.
+  exception_level = "DEBUG"
 }
 
 resource "aws_bedrockagentcore_gateway_target" "tools" {

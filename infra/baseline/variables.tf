@@ -50,3 +50,28 @@ variable "embedding_dimensions" {
   type        = number
   default     = 1024
 }
+
+# --- Slice 5b: the GitHub study log ---------------------------------------------------------------
+
+variable "github_owner" {
+  description = "Owner of the sandbox repository for study logs. Supplied in terraform.tfvars, which is git-ignored."
+  type        = string
+}
+
+variable "github_repo" {
+  description = "The one sandbox repository study logs are posted to (private). Supplied in terraform.tfvars."
+  type        = string
+}
+
+variable "github_token" {
+  description = "Fine-grained token for the sandbox repository (Issues read and write). From .env.github via TF_VAR_github_token; ephemeral, so it is never written to the plan or state."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+}
+
+variable "github_token_version" {
+  description = "Bump to send a rotated token to AgentCore Identity (the key argument is write-only)."
+  type        = number
+  default     = 1
+}

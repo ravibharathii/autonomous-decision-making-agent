@@ -26,6 +26,7 @@ import {
 import { topicLabel } from "@/lib/labels";
 
 import { RevisePanel, VersionHistory, WhatChangedPanel } from "./revision";
+import { StudyLogPanel } from "./study-log";
 
 const PROGRESS_LABELS: Record<ProgressStatus, string> = {
   not_started: "Not started",
@@ -569,6 +570,7 @@ export default function Page() {
                 {shown.activities.length} topics done
               </p>
               {viewing ? null : <NextActivityPanel key={plan.plan_id} plan={plan} />}
+              {viewing ? null : <StudyLogPanel key={`log-${plan.plan_id}`} planId={plan.plan_id} />}
               <ol>
                 {shown.activities.map((activity) => (
                   <li key={activity.topic_id} id={`topic-${activity.topic_id}`}>

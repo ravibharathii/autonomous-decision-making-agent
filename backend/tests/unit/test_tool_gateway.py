@@ -226,7 +226,8 @@ def test_results_without_structured_content_are_read_from_the_text() -> None:
         )
 
     assert _parse(result('{"results": [1]}')) == {"results": [1]}
-    assert _parse(result("[1, 2]")) == {"error": "Unexpected tool result"}
+    assert _parse(result("[1, 2]")) == {"items": [1, 2]}  # a list result (Slice 5b, GitHub)
+    assert _parse(result("3")) == {"error": "Unexpected tool result"}
 
 
 def test_signing_without_a_session_token() -> None:

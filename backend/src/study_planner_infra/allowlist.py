@@ -34,6 +34,7 @@ ALLOWED = frozenset(
         "aws_bedrockagentcore_gateway",
         "aws_bedrockagentcore_gateway_target",
         "aws_lambda_function",
+        "aws_bedrockagentcore_api_key_credential_provider",
     }
 )
 
@@ -98,6 +99,15 @@ def _gateway(after: dict[str, Any]) -> str | None:
     return None
 
 
+def _api_key_provider(after: dict[str, Any]) -> str | None:
+    if after.get("api_key"):
+        return (
+            "API keys must be set with the write-only api_key_wo, never api_key"
+            " (it is kept in state)"
+        )
+    return None
+
+
 SETTING_CHECKS: dict[str, Callable[[dict[str, Any]], str | None]] = {
     "aws_dynamodb_table": _dynamodb,
     "aws_cloudwatch_log_group": _log_group,
@@ -105,6 +115,7 @@ SETTING_CHECKS: dict[str, Callable[[dict[str, Any]], str | None]] = {
     "aws_bedrockagentcore_memory": _memory,
     "aws_bedrockagentcore_memory_strategy": _memory_strategy,
     "aws_bedrockagentcore_gateway": _gateway,
+    "aws_bedrockagentcore_api_key_credential_provider": _api_key_provider,
 }
 
 

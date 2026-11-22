@@ -33,3 +33,22 @@ output "learner_memory_id" {
 output "gateway_url" {
   value = aws_bedrockagentcore_gateway.tools.gateway_url
 }
+
+# --- Slice 5b ---
+output "github_repository" {
+  description = "owner/repo shown to the learner; the target's paths use the same variables."
+  value       = "${var.github_owner}/${var.github_repo}"
+}
+
+output "github_credential_provider" {
+  value = aws_bedrockagentcore_api_key_credential_provider.github.name
+}
+
+output "github_secret_arn" {
+  description = "The Secrets Manager secret AgentCore Identity created for the token (ARN only)."
+  value       = aws_bedrockagentcore_api_key_credential_provider.github.api_key_secret_arn[0].secret_arn
+}
+
+output "gateway_workload_identity" {
+  value = element(split("/", aws_bedrockagentcore_gateway.tools.workload_identity_details[0].workload_identity_arn), 3)
+}
