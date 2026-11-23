@@ -32,3 +32,5 @@ infra/baseline/build/
 # Slice 5b: the GitHub token for the study log (read into TF_VAR_github_token at apply time)
 .env.github
 frontend/.vitest/
+# Slice 5f: the YouTube Data API key, read into TF_VAR_youtube_api_key by the Makefile
+.env.youtube

@@ -61,7 +61,7 @@ resource "aws_iam_role_policy" "tools" {
 resource "aws_lambda_function" "tools" {
   #checkov:skip=CKV_AWS_115:New accounts have a small concurrency quota; cost is bounded by the agent's tool-call limits.
   #checkov:skip=CKV_AWS_116:Invoked synchronously by the Gateway; errors return to the caller, nothing to dead-letter.
-  #checkov:skip=CKV_AWS_117:Needs the public internet for the AWS What's New feed; a VPC would need a NAT gateway (banned by ADR 0002).
+  #checkov:skip=CKV_AWS_117:Needs the public internet for the AWS What's New feed, Open Library and Wikipedia; a VPC would need a NAT gateway (banned by ADR 0002).
   #checkov:skip=CKV_AWS_173:Environment variables hold resource IDs, not secrets; customer-managed KMS keys are banned by ADR 0002.
   #checkov:skip=CKV_AWS_272:No code-signing profile in this learning account; the zip is built from reviewed source by Terraform.
   #checkov:skip=CKV_AWS_50:Traced from the app side (gateway.call spans); X-Ray in the Lambda is not needed for 5a.
@@ -132,7 +132,7 @@ resource "aws_bedrockagentcore_gateway" "tools" {
 resource "aws_bedrockagentcore_gateway_target" "tools" {
   name               = "study-planner-tools"
   gateway_identifier = aws_bedrockagentcore_gateway.tools.gateway_id
-  description        = "The tool Lambda: course search and AWS What's New."
+  description        = "The tool Lambda: course search, AWS What's New, free books and articles."
 
   target_configuration {
     mcp {
@@ -160,6 +160,32 @@ resource "aws_bedrockagentcore_gateway_target" "tools" {
                 name        = "limit"
                 type        = "integer"
                 description = "Passages to return (1 to 5)."
+              }
+            }
+          }
+          inline_payload {
+            name        = "book_search"
+            description = "Free or borrowable books on Open Library for a topic (Slice 5f, app only)."
+            input_schema {
+              type = "object"
+              property {
+                name        = "query"
+                type        = "string"
+                description = "The topic and subject (1 to 100 characters)."
+                required    = true
+              }
+            }
+          }
+          inline_payload {
+            name        = "article_search"
+            description = "Wikipedia articles for a topic (Slice 5f, app only)."
+            input_schema {
+              type = "object"
+              property {
+                name        = "query"
+                type        = "string"
+                description = "The topic and subject (1 to 100 characters)."
+                required    = true
               }
             }
           }

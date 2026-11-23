@@ -107,3 +107,26 @@ def test_create_version_reraises_unexpected_client_error() -> None:
     version_item = transaction[1]["Put"]["Item"]
     assert "generation" not in version_item and "what_changed" not in version_item
     assert "reason" not in version_item
+
+
+def test_put_resources_and_the_youtube_count_reraise_unexpected_client_errors() -> None:
+    """Slice 5f: only a failed ownership or limit condition has a domain meaning."""
+    from study_planner_api.domain import TopicResources
+    from study_planner_api.dynamodb_repository import DynamoDBQuota
+
+    error = ClientError(
+        {"Error": {"Code": "InternalServerError", "Message": "busy"}}, "TransactWriteItems"
+    )
+    client = Mock()
+    client.transact_write_items.side_effect = error
+    table = SimpleNamespace(name="plans", meta=SimpleNamespace(client=client))
+    found = TopicResources("t", (), "agent", "native", "bedrock", "m", "now")
+
+    with pytest.raises(ClientError) as raised:
+        DynamoDBPlanRepository(table).put_resources("plan-1", "learner-1", found)
+    assert raised.value is error
+
+    counting = Mock()
+    counting.update_item.side_effect = error
+    with pytest.raises(ClientError):
+        DynamoDBQuota(counting, limit=80, today=lambda: "2026-11-22").take()

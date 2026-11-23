@@ -4,9 +4,12 @@ BOOTSTRAP := infra/bootstrap
 BASELINE := infra/baseline
 POLICY := cd backend && uv run python -m study_planner_infra.allowlist
 # Slice 5b: the GitHub token is read from the git-ignored .env.github into an ephemeral variable,
-# for plan and apply alike; it is never written to the plan file or state.
+# for plan and apply alike; it is never written to the plan file or state. Slice 5f: the YouTube
+# key, from the git-ignored .env.youtube, the same way.
 GITHUB_TOKEN_ENV := test -f .env.github || (echo "Create .env.github with GITHUB_TOKEN=..." && exit 1); \
-	set -a; . ./.env.github; set +a; export TF_VAR_github_token="$$GITHUB_TOKEN";
+	test -f .env.youtube || (echo "Create .env.youtube with YOUTUBE_API_KEY=..." && exit 1); \
+	set -a; . ./.env.github; . ./.env.youtube; set +a; export TF_VAR_github_token="$$GITHUB_TOKEN"; \
+	export TF_VAR_youtube_api_key="$$YOUTUBE_API_KEY";
 
 .PHONY: infra-check cloud-bootstrap cloud-plan cloud-apply cloud-up cloud-down cloud-outputs
 

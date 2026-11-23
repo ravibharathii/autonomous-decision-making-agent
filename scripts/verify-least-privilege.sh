@@ -14,6 +14,7 @@
 #   AC-07 (5b): neither the app nor the admin role can read the GitHub token: GetResourceApiKey,
 #               GetWorkloadAccessToken and the token's secret are denied (only the gateway role,
 #               checked by infra tests, may). No value is ever printed. Cost: none.
+#   AC-09 (5f): the same for the YouTube key: its secret is denied to both roles. Cost: none.
 set -euo pipefail
 
 project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,6 +28,7 @@ memory="$(tf_output learner_memory_id)"
 gateway_url="$(tf_output gateway_url)"
 github_provider="$(tf_output github_credential_provider)"
 github_secret="$(tf_output github_secret_arn)"
+youtube_secret="$(tf_output youtube_secret_arn)"
 gateway_workload="$(tf_output gateway_workload_identity)"
 region=us-east-2
 other_knowledge_base="ZZZZZZZZZZ"
@@ -117,6 +119,9 @@ invoke_tool_lambda() {
 read_github_secret() {
   aws secretsmanager get-secret-value --region "$region" --secret-id "$github_secret" --query ARN
 }
+read_youtube_secret() {
+  aws secretsmanager get-secret-value --region "$region" --secret-id "$youtube_secret" --query ARN
+}
 # Rejected as "Invalid workload access token" before IAM is checked: the barrier is that the role
 # cannot get a workload access token at all (get_workload_token, an IAM denial).
 get_github_key() {
@@ -173,6 +178,7 @@ expect_denied "app: delete a memory resource" delete_memory
 expect_denied "app: read the GitHub token's secret" read_github_secret
 expect_denied "app: fetch the GitHub API key (refused: no workload token)" get_github_key
 expect_denied "app: get the gateway's workload access token" get_workload_token
+expect_denied "app: read the YouTube key's secret" read_youtube_secret
 
 use_role "$admin_role"
 expect_allowed "admin: list ingestion jobs" aws bedrock-agent list-ingestion-jobs \
@@ -189,5 +195,6 @@ expect_denied "admin: call the tool Gateway" gateway_probe
 expect_denied "admin: read the GitHub token's secret" read_github_secret
 expect_denied "admin: fetch the GitHub API key (refused: no workload token)" get_github_key
 expect_denied "admin: get the gateway's workload access token" get_workload_token
+expect_denied "admin: read the YouTube key's secret" read_youtube_secret
 
 exit "$failures"

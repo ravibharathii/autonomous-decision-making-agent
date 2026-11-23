@@ -28,6 +28,12 @@ from study_planner_api.focus import (
 )
 from study_planner_api.model_catalog import UnknownModelError, catalog_model
 from study_planner_api.next_activity import ActivityChooser
+from study_planner_api.resources import (
+    ConverseResourcePicker,
+    DeterministicResourcePicker,
+    ResourcePicker,
+    StrandsResourcePicker,
+)
 from study_planner_api.strands_chooser import StrandsActivityChooser
 from study_planner_api.strands_drafter import StrandsStudyLogDrafter
 from study_planner_api.strands_explainer import StrandsPlanExplainer
@@ -116,6 +122,7 @@ class ModelAgents:
     curriculum: CurriculumGenerator = field(  # Slice 5e
         default_factory=DeterministicCurriculumGenerator
     )
+    resources: ResourcePicker = field(default_factory=DeterministicResourcePicker)  # Slice 5f
 
 
 def _native(model_id: str) -> bool:
@@ -158,20 +165,24 @@ class AgentFactory:
         model, built_id = _strands_model(self._env, self.provider, model_id)
         focus: FocusPicker = KeywordFocusPicker()
         curriculum: CurriculumGenerator = DeterministicCurriculumGenerator()
+        resources: ResourcePicker = DeterministicResourcePicker()
         if self.provider == "bedrock":
             region = self._env.get("BEDROCK_REGION", "us-east-2")
             if _native(built_id):
                 focus = ConverseFocusPicker(lambda: _runtime_client(region), built_id)
                 curriculum = ConverseCurriculumGenerator(lambda: _runtime_client(region), built_id)
+                resources = ConverseResourcePicker(lambda: _runtime_client(region), built_id)
             else:
                 focus = StrandsFocusPicker(model, self.provider, built_id)
                 curriculum = StrandsCurriculumGenerator(model, self.provider, built_id)
+                resources = StrandsResourcePicker(model, self.provider, built_id)
         return ModelAgents(
             explainer or StrandsPlanExplainer(model, self.provider, built_id),
             chooser or StrandsActivityChooser(model, self.provider, built_id),
             drafter or StrandsStudyLogDrafter(model, self.provider, built_id),
             focus,
             curriculum,
+            resources,
         )
 
     def for_model(self, model_id: str) -> ModelAgents:

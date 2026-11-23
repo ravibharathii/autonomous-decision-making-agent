@@ -1,4 +1,5 @@
-"""The Gateway's Lambda target: one function, two read-only tools.
+"""The Gateway's Lambda target: one function, four read-only tools (course search and What's
+New for agents; Slice 5f: free books and articles, for the app's resource finder only).
 
 The Gateway passes the tool's arguments as the event and its name, prefixed by the target name,
 in context.client_context.custom["bedrockAgentCoreToolName"]. Logs carry no queries or results.
@@ -15,6 +16,14 @@ from typing import Any
 import boto3
 
 from study_planner_tools.course_search import MAX_RESULTS, search_knowledge_base
+from study_planner_tools.free_resources import (
+    ResourceUnavailableError,
+    article_url,
+    book_url,
+    find_articles,
+    find_books,
+    http_get,
+)
 from study_planner_tools.whats_new import (
     MAX_QUERY_CHARACTERS,
     FeedUnavailableError,
@@ -24,6 +33,8 @@ from study_planner_tools.whats_new import (
 
 TARGET_SEPARATOR = "___"
 MAX_SEARCH_QUERY = 500
+MAX_RESOURCE_QUERY = 100
+RESOURCE_ERROR = "The resource search is unavailable"
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
@@ -73,19 +84,26 @@ def run_tool(
     search: SearchFunction,
     read_feed: Callable[[], bytes],
     now: datetime,
+    read_url: Callable[[str], bytes] = http_get,
 ) -> dict[str, Any]:
     """Validate and run one tool. Shared by the Lambda and the app's in-process tools."""
     try:
         if tool == "search_course_material":
-            results = _search(event, subjects, search)
+            results: list[Any] = _search(event, subjects, search)
         elif tool == "aws_whats_new":
             results = find_updates(read_feed(), _query(event, MAX_QUERY_CHARACTERS), now)
+        elif tool == "book_search":
+            results = find_books(read_url(book_url(_query(event, MAX_RESOURCE_QUERY))))
+        elif tool == "article_search":
+            results = find_articles(read_url(article_url(_query(event, MAX_RESOURCE_QUERY))))
         else:
             raise ToolInputError("Unknown tool")
     except ToolInputError as error:
         return {"error": str(error)}
     except FeedUnavailableError:
         return {"error": FEED_ERROR}
+    except ResourceUnavailableError:
+        return {"error": RESOURCE_ERROR}
     return {"results": results}
 
 

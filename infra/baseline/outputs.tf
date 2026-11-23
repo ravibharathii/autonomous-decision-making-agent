@@ -52,3 +52,12 @@ output "github_secret_arn" {
 output "gateway_workload_identity" {
   value = element(split("/", aws_bedrockagentcore_gateway.tools.workload_identity_details[0].workload_identity_arn), 3)
 }
+
+output "youtube_credential_provider" {
+  value = aws_bedrockagentcore_api_key_credential_provider.youtube.name
+}
+
+output "youtube_secret_arn" {
+  description = "The secret AgentCore Identity keeps the YouTube key in (only the gateway role may read it)."
+  value       = aws_bedrockagentcore_api_key_credential_provider.youtube.api_key_secret_arn[0].secret_arn
+}

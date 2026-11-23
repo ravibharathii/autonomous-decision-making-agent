@@ -28,6 +28,7 @@ import {
 
 import { FocusLine, topicTitle } from "./focus";
 import { defaultModelId, ModelLine, ModelPicker } from "./model-picker";
+import { ResourcesPanel } from "./resources";
 import {
   CurriculumLine,
   OTHER_SUBJECT,
@@ -671,6 +672,14 @@ export default function Page() {
                           />
                         </>
                       ) : null}
+                      <ResourcesPanel
+                        key={`resources-${shown.plan_id}-${shown.version}-${activity.topic_id}`}
+                        planId={shown.plan_id}
+                        topicId={activity.topic_id}
+                        topic={topicTitle(shown, activity.topic_id)}
+                        resources={activity.resources ?? null}
+                        readOnly={viewing !== null}
+                      />
                     </div>
                   </li>
                 ))}

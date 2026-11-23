@@ -57,3 +57,18 @@ variable "github_token_version" {
   type        = number
   default     = 1
 }
+
+# --- Slice 5f: free learning resources -----------------------------------------------------------
+
+variable "youtube_api_key" {
+  description = "YouTube Data API v3 key, restricted to that API in Google Cloud. From .env.youtube via TF_VAR_youtube_api_key; ephemeral, so it is never written to the plan or state."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+}
+
+variable "youtube_api_key_version" {
+  description = "Bump to send a rotated YouTube key to AgentCore Identity (the key argument is write-only)."
+  type        = number
+  default     = 1
+}

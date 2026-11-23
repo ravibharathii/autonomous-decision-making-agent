@@ -5,7 +5,7 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, cast
 from uuid import UUID, uuid4
 
@@ -47,8 +47,13 @@ from study_planner_api.domain import (
     PlanRequest,
     StudyPlan,
     TopicProgress,
+    TopicResources,
 )
-from study_planner_api.dynamodb_repository import repository_factory, table_factory
+from study_planner_api.dynamodb_repository import (
+    DynamoDBQuota,
+    repository_factory,
+    table_factory,
+)
 from study_planner_api.explainer import PlanExplainer, ToolGateway, explain_plan
 from study_planner_api.focus import FOCUS_TIMEOUT_SECONDS, pick_focus
 from study_planner_api.learner_memory import (
@@ -83,6 +88,14 @@ from study_planner_api.repository import (
     PlanNotFoundError,
     PlanRepository,
     VersionConflictError,
+)
+from study_planner_api.resources import (
+    PICK_TIMEOUT_SECONDS,
+    YOUTUBE_DAILY_LIMIT,
+    Quota,
+    ResourcesUnavailableError,
+    ResourceTools,
+    find_resources,
 )
 from study_planner_api.revision import (
     MAX_VERSIONS,
@@ -156,6 +169,30 @@ class UpdateResponse(BaseModel):
     published: str
 
 
+class ResourcePickResponse(BaseModel):
+    """One free resource for a topic (Slice 5f); the URL was built by code from the ID."""
+
+    kind: str
+    title: str
+    source: str
+    url: str
+    reason: str
+
+
+class TopicResourcesResponse(BaseModel):
+    """A topic's free resources and how they were chosen (Slice 5f)."""
+
+    topic_id: str
+    picks: list[ResourcePickResponse]
+    source: str
+    fallback_reason: str | None
+    missing: list[str]
+    videos: str
+    found_at: str
+    model_id: str
+    cost_usd: float | None
+
+
 class ActivityResponse(BaseModel):
     """Public representation of an ordered study activity."""
 
@@ -166,6 +203,7 @@ class ActivityResponse(BaseModel):
     citations: list[CitationResponse]
     updates: list[UpdateResponse]
     progress_status: str
+    resources: TopicResourcesResponse | None = None  # Slice 5f
 
 
 class GenerationResponse(BaseModel):
@@ -431,8 +469,28 @@ def _page(page: PlanPage) -> PlanPageResponse:
     )
 
 
+def _resources_response(found: TopicResources) -> TopicResourcesResponse:
+    return TopicResourcesResponse(
+        topic_id=found.topic_id,
+        picks=[
+            ResourcePickResponse(
+                kind=p.kind, title=p.title, source=p.source, url=p.url, reason=p.reason
+            )
+            for p in found.picks
+        ],
+        source=found.source,
+        fallback_reason=found.fallback_reason,
+        missing=list(found.missing),
+        videos=found.videos,
+        found_at=found.found_at,
+        model_id=found.model_id,
+        cost_usd=_usd(found.cost_micro_usd),
+    )
+
+
 def _response(plan: StudyPlan) -> PlanResponse:
     statuses = {progress.topic_id: progress.status for progress in plan.progress}
+    resources = {found.topic_id: found for found in plan.resources}
     return PlanResponse(
         plan_id=plan.plan_id,
         correlation_id=plan.correlation_id,
@@ -451,6 +509,11 @@ def _response(plan: StudyPlan) -> PlanResponse:
                 citations=[CitationResponse(**c.__dict__) for c in activity.citations],
                 updates=[UpdateResponse(**u.__dict__) for u in activity.updates],
                 progress_status=statuses.get(activity.topic_id, "not_started"),
+                resources=(
+                    _resources_response(resources[activity.topic_id])
+                    if activity.topic_id in resources
+                    else None
+                ),
             )
             for activity in plan.activities
         ],
@@ -551,6 +614,7 @@ def create_app(
     study_logs: StudyLogRepository | None = None,
     drafter: StudyLogDrafter | None = None,
     agents: Any = None,
+    resource_quota: Quota | None = None,
 ) -> FastAPI:
     """Create an application with injectable persistence, explainer and tracing.
 
@@ -660,6 +724,7 @@ def create_app(
     application.state.tools = tools
     application.state.study_logs = study_logs
     application.state.study_log_service = None
+    application.state.resource_quota = resource_quota
 
     def plans() -> PlanRepository:
         if application.state.repository is None:
@@ -680,6 +745,12 @@ def create_app(
         if application.state.tools is None:
             application.state.tools = shared_tools()
         return cast(ToolGateway, application.state.tools)
+
+    def quota() -> Quota:
+        """The daily YouTube limit, shared through the plan table (Slice 5f)."""
+        if application.state.resource_quota is None:
+            application.state.resource_quota = DynamoDBQuota(make_table(), YOUTUBE_DAILY_LIMIT)
+        return cast(Quota, application.state.resource_quota)
 
     def owned_plan(plan_id: UUID, learner_id: str) -> StudyPlan:
         plan = plans().get(str(plan_id))
@@ -914,6 +985,54 @@ def create_app(
         )
         return NextActivityResponse(**suggestion.__dict__, memory_status=memory_status)
 
+    @application.post(
+        "/plans/{plan_id}/topics/{topic_id}/resources", response_model=TopicResourcesResponse
+    )
+    def post_resources(
+        plan_id: UUID, topic_id: str, x_learner_id: LearnerHeader = None
+    ) -> TopicResourcesResponse:
+        """Slice 5f: free resources for one topic, found on demand and stored (D1, D6)."""
+        learner_id = _learner(x_learner_id)
+        plan = owned_plan(plan_id, learner_id)
+        if topic_id not in {activity.topic_id for activity in plan.activities}:
+            raise HTTPException(status_code=404, detail="Topic was not found in this plan")
+        stored = next((r for r in plan.resources if r.topic_id == topic_id), None)
+        if stored is not None and _fresh(stored.found_at):
+            return _resources_response(stored)
+        curriculum = curriculum_for(plan)
+        title = next(t.title for t in topics_of(plan, curriculum) if t.topic_id == topic_id)
+        model_id = plan.model_id or default_model().model_id
+        try:
+            found = find_resources(
+                topic_id,
+                title,
+                curriculum.display_name,
+                plan.goal,
+                cast(ResourceTools, read_tools()),
+                agents_for(plan).resources,
+                quota(),
+                PICK_TIMEOUT_SECONDS,
+                now=_now(),
+            )
+        except ResourcesUnavailableError as error:
+            raise HTTPException(
+                status_code=503, detail="Free resources are unavailable right now."
+            ) from error
+        if found.provider == "bedrock":
+            table = prices()
+            cost = plan_cost_micro_usd(
+                table.prices.get(model_id), found.input_tokens, found.output_tokens
+            )
+            found = replace(
+                found, cost_micro_usd=cost, price_as_of=table.as_of if cost is not None else None
+            )
+        if found.picks:
+            try:
+                plans().put_resources(plan.plan_id, learner_id, found)
+            except PlanNotFoundError as error:
+                raise HTTPException(status_code=404, detail="Plan was not found") from error
+        return _resources_response(found)
+
     @application.post("/plans/{plan_id}/next-activity/feedback", response_model=FeedbackResponse)
     def post_feedback(
         plan_id: UUID, payload: FeedbackRequest, x_learner_id: LearnerHeader = None
@@ -1079,6 +1198,18 @@ def _revised(plan: StudyPlan) -> str:
         )
         text += "."
     return text
+
+
+RESOURCES_MAX_AGE = timedelta(days=30)
+
+
+def _fresh(found_at: str) -> bool:
+    """Stored picks are reused for 30 days (D6)."""
+    try:
+        found = datetime.fromisoformat(found_at.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return datetime.now(UTC) - found < RESOURCES_MAX_AGE
 
 
 def _said(suggestion: Suggestion) -> str:

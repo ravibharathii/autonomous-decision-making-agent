@@ -18,6 +18,7 @@ from study_planner_api.domain import (
     PlanVersionSummary,
     StudyPlan,
     TopicProgress,
+    TopicResources,
 )
 from study_planner_api.repository import (
     PLANS_PAGE_SIZE,
@@ -54,7 +55,10 @@ class FakePlanRepository:
             return None
         latest = self.plans[plan_id]
         return replace(
-            versions[version - 1], progress=latest.progress, latest_version=latest.version
+            versions[version - 1],
+            progress=latest.progress,
+            resources=latest.resources,
+            latest_version=latest.version,
         )
 
     def list_versions(self, plan_id: str) -> tuple[PlanVersionSummary, ...] | None:
@@ -75,8 +79,10 @@ class FakePlanRepository:
             or current.version != expected_version
         ):
             raise VersionConflictError(plan.plan_id)
-        self.history[plan.plan_id].append(replace(plan, progress=()))
-        self.plans[plan.plan_id] = replace(plan, progress=current.progress)
+        self.history[plan.plan_id].append(replace(plan, progress=(), resources=()))
+        self.plans[plan.plan_id] = replace(
+            plan, progress=current.progress, resources=current.resources
+        )
 
     def list_by_learner(
         self, learner_id: str, cursor: str | None = None, limit: int = PLANS_PAGE_SIZE
@@ -107,6 +113,13 @@ class FakePlanRepository:
             raise PlanNotFoundError(plan_id)
         others = tuple(p for p in plan.progress if p.topic_id != progress.topic_id)
         self.plans[plan_id] = replace(plan, progress=(*others, progress))
+
+    def put_resources(self, plan_id: str, learner_id: str, resources: TopicResources) -> None:
+        plan = self.plans.get(plan_id)
+        if plan is None or plan.learner_id != learner_id:
+            raise PlanNotFoundError(plan_id)
+        others = tuple(r for r in plan.resources if r.topic_id != resources.topic_id)
+        self.plans[plan_id] = replace(plan, resources=(*others, resources))
 
 
 class FakeDocumentStore:

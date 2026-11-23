@@ -27,6 +27,7 @@ _SECRET_VALUE = re.compile(
     r"|\b[sp]k-lf-[A-Za-z0-9-]+"
     r"|\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]+"
     r"|\bgithub_pat_[A-Za-z0-9_]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}"  # GitHub tokens (Slice 5b)
+    r"|\bAIza[0-9A-Za-z_-]{35}"  # Google API keys: the YouTube key (Slice 5f)
     r"|(?:aws_secret_access_key|aws_session_token)\W+\S+)"
 )
 

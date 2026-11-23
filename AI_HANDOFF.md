@@ -394,19 +394,31 @@ Chromium). Evidence in `docs/slices/slice-05a-gateway-read-tools/implementation-
 - **Validation:** the owner validated 5e in cloud mode on 2026-11-22.
 - **Next:** the Slice 5f learning brief (free learning resources, below).
 
-### Slice 5f — free learning resources per topic (owner request, 2026-11-22; not started)
+### Slice 5f — free learning resources per topic: validated by the owner on 2026-11-22
 
-- **Request:** "for each topic resource links like youtube, videos, books and other freely
-  available online resources".
-- **Owner decisions (2026-11-22):**
-  - its own slice, after 5e is validated; admin subjects as data move from 5f to **5g**;
-  - links come from **real search APIs** through new read-only Gateway tools, and the model may
-    attach results only by ID (the 3c citation and 5a update pattern), never invent a URL;
-  - first version covers YouTube videos (YouTube Data API key, stored like the GitHub token via
-    AgentCore Identity), free books (Open Library / Internet Archive), articles and docs
-    (Wikipedia, official docs) and free courses (for example MIT OpenCourseWare, freeCodeCamp;
-    few have search APIs, so the brief must say how).
-- **Next:** the 5f learning brief and acceptance criteria, for approval.
+- **Request (2026-11-22):** resource links per topic: videos, books and other free material.
+  Decisions D1 to D8 at their defaults; admin subjects as data moved to **5g**.
+- **Endpoint:** `POST /plans/{id}/topics/{topic_id}/resources`, on demand, stored as
+  `RESOURCES#<topic_id>` for 30 days and shown on every version.
+- **Searches (app-only tools, never offered to an agent):**
+  - `youtube_search`: Gateway OpenAPI target `youtube-search`; the key from the git-ignored
+    `.env.youtube` goes to AgentCore Identity write-only and is sent as the `key` query
+    parameter; every parameter but the words is a one-value enum; a daily count stops at 80;
+  - `book_search` (Open Library, free or borrowable) and `article_search` (Wikipedia) in the tool
+    Lambda;
+  - a 24-entry course catalog in `course_catalog.json`, every URL checked live.
+- **Choice:** the plan's model picks up to 3 by ID (an enum of returned IDs; native or Strands);
+  code builds every URL and checks it; a labelled fallback to the top result per kind.
+- **Verification:**
+  - `./scripts/verify-slice-05f.sh` exit 0 (771 backend and 162 frontend tests at 100%, 23
+    Chromium, checkov 102/0);
+  - least privilege 42/42 (both roles denied the YouTube secret); the key is absent from plan,
+    state and logs;
+  - cloud: 24 of 24 topics picked by the model across 4 models, no fallback, $0.0003 to
+    $0.0026 a topic.
+- **Evidence:** `docs/slices/slice-05f-free-resources/implementation-evidence.md`.
+- **Validation:** the owner validated 5f in cloud mode on 2026-11-22.
+- **Next:** the Slice 5g learning brief (admin subjects and the course catalog as data).
 
 ## 7. Planned vertical-slice roadmap
 

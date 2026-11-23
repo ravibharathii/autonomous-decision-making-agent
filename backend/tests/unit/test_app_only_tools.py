@@ -60,7 +60,7 @@ def gateway(mcp: MCPServer) -> McpToolGateway:
 
 def test_the_allow_list_has_two_classes_of_tool() -> None:
     assert MODEL_TOOLS == {"search_course_material", "aws_whats_new"}
-    assert APP_ONLY_TOOLS == {"create_study_log_issue", "find_study_log_issues"}
+    assert {"create_study_log_issue", "find_study_log_issues"} <= APP_ONLY_TOOLS
 
 
 def test_app_only_tools_are_called_through_their_own_door(spans: InMemorySpanExporter) -> None:

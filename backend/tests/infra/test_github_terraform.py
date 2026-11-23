@@ -4,7 +4,7 @@
 import re
 from pathlib import Path
 
-from study_planner_api.tool_gateway import ALLOWED_TOOLS, APP_ONLY_TOOLS
+from study_planner_api.tool_gateway import ALLOWED_TOOLS, APP_ONLY_TOOLS, GITHUB_TOOLS
 
 BASELINE = Path(__file__).resolve().parents[3] / "infra" / "baseline"
 GITHUB_TF = (BASELINE / "github.tf").read_text()
@@ -52,8 +52,8 @@ def test_the_target_reaches_only_the_sandbox_repository_issues() -> None:
 def test_the_openapi_operations_are_exactly_the_app_only_tools() -> None:
     operations = re.findall(r'operationId = "(\w+)"', GITHUB_TF)
 
-    assert set(operations) == APP_ONLY_TOOLS
-    assert APP_ONLY_TOOLS <= set(ALLOWED_TOOLS)
+    assert set(operations) == GITHUB_TOOLS
+    assert GITHUB_TOOLS <= APP_ONLY_TOOLS <= set(ALLOWED_TOOLS)
     create_required = re.search(r'required = \["title", "body", "labels"\]', GITHUB_TF)
     assert create_required is not None
     assert ALLOWED_TOOLS["create_study_log_issue"][0] == {"title", "body", "labels"}

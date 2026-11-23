@@ -57,6 +57,7 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
                 "citations": [],
                 "updates": body["activities"][0]["updates"] if index == 1 else [],
                 "progress_status": "not_started",
+                "resources": None,
             }
             for index, topic_id in enumerate(
                 [

@@ -2,7 +2,13 @@
 
 from typing import Protocol
 
-from study_planner_api.domain import PlanPage, PlanVersionSummary, StudyPlan, TopicProgress
+from study_planner_api.domain import (
+    PlanPage,
+    PlanVersionSummary,
+    StudyPlan,
+    TopicProgress,
+    TopicResources,
+)
 
 PLANS_PAGE_SIZE = 20
 
@@ -55,4 +61,8 @@ class PlanRepository(Protocol):
 
     def record_progress(self, plan_id: str, learner_id: str, progress: TopicProgress) -> None:
         """Store progress on one topic if the plan exists and belongs to the learner."""
+        ...
+
+    def put_resources(self, plan_id: str, learner_id: str, resources: TopicResources) -> None:
+        """Store one topic's free resources (Slice 5f) if the plan belongs to the learner."""
         ...

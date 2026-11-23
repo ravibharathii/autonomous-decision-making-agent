@@ -5,8 +5,8 @@ The app never hands the model the Gateway's tool list. It discovers the tools on
 allow-listed ones against their expected inputs (failing closed), and calls them by short name.
 
 Two classes of tool (Slice 5b): MODEL_TOOLS, which agents reach through `call`, and
-APP_ONLY_TOOLS (the GitHub study log), which only the approval code reaches through
-`call_app_only`. No agent tool can reach a write.
+APP_ONLY_TOOLS (the GitHub study log; Slice 5f: the resource searches), which only app code
+reaches through `call_app_only`. No agent tool can reach a write or spend the YouTube quota.
 
 TOOLS_BACKEND=local (default): in-process, canned What's New feed, local course material, $0.
 TOOLS_BACKEND=gateway: GATEWAY_URL (https, ends in /mcp) in GATEWAY_REGION (default us-east-2),
@@ -33,8 +33,10 @@ from opentelemetry import trace
 
 from study_planner_api.course_material import RetrievedChunk, Retriever
 from study_planner_api.fake_github import FakeGitHub
+from study_planner_api.fake_youtube import FakeYouTube
 from study_planner_api.local_course_material import LocalRetriever
 from study_planner_api.tool_errors import tool_error
+from study_planner_tools.free_resources import canned_get
 from study_planner_tools.handler import TARGET_SEPARATOR, run_tool
 from study_planner_tools.whats_new import canned_feed
 
@@ -50,8 +52,19 @@ ALLOWED_TOOLS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
         frozenset({"title", "body", "labels"}),
     ),
     "find_study_log_issues": (frozenset(), frozenset({"labels", "state", "per_page"})),
+    # Slice 5f: must match infra/baseline/youtube.tf and the Lambda target in tools.tf.
+    "youtube_search": (
+        frozenset({"part", "q", "type", "safeSearch", "maxResults"}),
+        frozenset({"part", "q", "type", "safeSearch", "maxResults", "relevanceLanguage"}),
+    ),
+    "book_search": (frozenset({"query"}), frozenset({"query"})),
+    "article_search": (frozenset({"query"}), frozenset({"query"})),
 }
-APP_ONLY_TOOLS = frozenset({"create_study_log_issue", "find_study_log_issues"})
+GITHUB_TOOLS = frozenset({"create_study_log_issue", "find_study_log_issues"})
+YOUTUBE_SEARCH = "youtube_search"
+LAMBDA_RESOURCE_TOOLS = frozenset({"book_search", "article_search"})
+RESOURCE_TOOLS = LAMBDA_RESOURCE_TOOLS | {YOUTUBE_SEARCH}
+APP_ONLY_TOOLS = GITHUB_TOOLS | RESOURCE_TOOLS
 MODEL_TOOLS = frozenset(ALLOWED_TOOLS) - APP_ONLY_TOOLS
 LOCAL_REPOSITORY = "local/study-log-sandbox"
 SIGNING_SERVICE = "bedrock-agentcore"
@@ -59,6 +72,18 @@ HTTP_TIMEOUT_SECONDS = 30
 
 logger = logging.getLogger("study_planner_api")
 tracer = trace.get_tracer("study_planner_api")
+
+
+def youtube_arguments(words: str) -> dict[str, Any]:
+    """Every YouTube search parameter is fixed by the app except the words (Slice 5f, D3)."""
+    return {
+        "part": "snippet",
+        "type": "video",
+        "safeSearch": "strict",
+        "maxResults": 5,
+        "relevanceLanguage": "en",
+        "q": words,
+    }
 
 
 class ToolUnavailableError(RuntimeError):
@@ -139,7 +164,8 @@ class McpToolGateway:
                 raise ToolUnavailableError("Gateway tools do not match the allow-list")
             missing = sorted(APP_ONLY_TOOLS - set(names))
             if missing:
-                # Plans keep working; only the study log's sends are refused (AC-02, 5b).
+                # Plans keep working; only the study log's sends (5b) and the missing resource
+                # searches (5f) are refused.
                 span.set_attribute("gateway.app_only_missing", missing)
                 logger.warning("gateway_app_only_tools_missing names=%s", ",".join(missing))
             ignored = sorted(set(tool.name for tool in tools) - set(names.values()))
@@ -193,11 +219,13 @@ class LocalToolGateway:
         retriever: Retriever,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         github: FakeGitHub | None = None,
+        youtube: FakeYouTube | None = None,
     ) -> None:
         self._subjects = list(subjects)
         self._retriever = retriever
         self._now = now
         self.github = github or FakeGitHub(LOCAL_REPOSITORY)
+        self.youtube = youtube or FakeYouTube()
 
     def offers(self, tool: str) -> bool:
         return tool in ALLOWED_TOOLS
@@ -205,6 +233,10 @@ class LocalToolGateway:
     def call_app_only(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if tool not in APP_ONLY_TOOLS:
             raise ToolUnavailableError(f"Tool '{tool}' is not allowed")
+        if tool == YOUTUBE_SEARCH:
+            return self.youtube.run(arguments)
+        if tool in LAMBDA_RESOURCE_TOOLS:
+            return self._run(tool, arguments)
         try:
             return self.github.run(tool, arguments)
         except TimeoutError as error:
@@ -213,6 +245,9 @@ class LocalToolGateway:
     def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if tool in APP_ONLY_TOOLS:
             raise ToolUnavailableError(f"Tool '{tool}' is not allowed")
+        return self._run(tool, arguments)
+
+    def _run(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         now = self._now()
         return run_tool(
             tool,
@@ -223,6 +258,7 @@ class LocalToolGateway:
             ],
             read_feed=lambda: canned_feed(now),
             now=now,
+            read_url=canned_get,
         )
 
 

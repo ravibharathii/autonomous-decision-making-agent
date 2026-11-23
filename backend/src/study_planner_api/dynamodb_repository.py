@@ -5,6 +5,7 @@ import binascii
 import json
 import os
 from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -24,10 +25,12 @@ from study_planner_api.domain import (
     PlanSummary,
     PlanTopic,
     PlanVersionSummary,
+    ResourcePick,
     StudyPlan,
     Topic,
     TopicMinutesChange,
     TopicProgress,
+    TopicResources,
     WhatChanged,
 )
 from study_planner_api.repository import (
@@ -287,6 +290,65 @@ class DynamoDBPlanRepository:
                 raise PlanNotFoundError(plan_id) from error
             raise
 
+    def put_resources(self, plan_id: str, learner_id: str, resources: TopicResources) -> None:
+        """Slice 5f: put one topic's resources, conditional on the plan belonging to the learner.
+        One item per topic (RESOURCES#<topic_id>), shared by every version of the plan."""
+        partition_key = f"PLAN#{plan_id}"
+        item = dict(resources.__dict__)
+        item.update(
+            PK=partition_key,
+            SK=f"RESOURCES#{resources.topic_id}",
+            entity_type="RESOURCES",
+            picks=[dict(pick.__dict__) for pick in resources.picks],
+            missing=list(resources.missing),
+        )
+        transaction = [
+            {
+                "ConditionCheck": {
+                    "TableName": self._table.name,
+                    "Key": {"PK": partition_key, "SK": "META"},
+                    "ConditionExpression": "learner_id = :learner",
+                    "ExpressionAttributeValues": {":learner": learner_id},
+                }
+            },
+            {"Put": {"TableName": self._table.name, "Item": item}},
+        ]
+        try:
+            self._table.meta.client.transact_write_items(TransactItems=transaction)
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "TransactionCanceledException":
+                raise PlanNotFoundError(plan_id) from error
+            raise
+
+
+class DynamoDBQuota:
+    """Slice 5f: the daily YouTube search count (QUOTA#youtube, one item per UTC day), taken
+    with a conditional update so concurrent requests never pass the limit."""
+
+    def __init__(
+        self,
+        table: Any,
+        limit: int,
+        today: Callable[[], str] = lambda: datetime.now(UTC).date().isoformat(),
+    ) -> None:
+        self._table = table
+        self._limit = limit
+        self._today = today
+
+    def take(self) -> bool:
+        try:
+            self._table.update_item(
+                Key={"PK": "QUOTA#youtube", "SK": self._today()},
+                UpdateExpression="ADD searches :one",
+                ConditionExpression="attribute_not_exists(searches) OR searches < :limit",
+                ExpressionAttributeValues={":one": 1, ":limit": self._limit},
+            )
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return False
+            raise
+        return True
+
 
 def repository_factory(env: Mapping[str, str]) -> Callable[[], DynamoDBPlanRepository]:
     """Validate DATA_BACKEND now and return a function that connects on first use."""
@@ -405,6 +467,9 @@ def _version(
         ),
         focus=_focus(source.get("focus")),
         curriculum=_curriculum(metadata.get("curriculum")),
+        resources=tuple(
+            _resources(item) for item in items if item.get("entity_type") == "RESOURCES"
+        ),
     )
 
 
@@ -453,6 +518,25 @@ def _curriculum(item: dict[str, Any] | None) -> GeneratedCurriculum | None:
         method=item["method"],
         attempts=_as_int(item["attempts"]),
         latency_ms=_as_int(item["latency_ms"]),
+        input_tokens=_optional_int(item.get("input_tokens")),
+        output_tokens=_optional_int(item.get("output_tokens")),
+        cost_micro_usd=_optional_int(item.get("cost_micro_usd")),
+        price_as_of=item.get("price_as_of"),
+    )
+
+
+def _resources(item: dict[str, Any]) -> TopicResources:
+    return TopicResources(
+        topic_id=item["topic_id"],
+        picks=tuple(ResourcePick(**pick) for pick in item.get("picks", [])),
+        source=item["source"],
+        method=item["method"],
+        provider=item["provider"],
+        model_id=item["model_id"],
+        found_at=item["found_at"],
+        missing=tuple(item.get("missing", [])),
+        videos=item.get("videos", "ok"),
+        fallback_reason=item.get("fallback_reason"),
         input_tokens=_optional_int(item.get("input_tokens")),
         output_tokens=_optional_int(item.get("output_tokens")),
         cost_micro_usd=_optional_int(item.get("cost_micro_usd")),

@@ -239,6 +239,15 @@ def test_the_curriculum_generator_follows_each_model_s_structured_output_support
 
     assert isinstance(native, ConverseCurriculumGenerator) and native.model_id == "deepseek.v3.2"
     assert isinstance(strands, StrandsCurriculumGenerator)
+    from study_planner_api.resources import (
+        ConverseResourcePicker,
+        DeterministicResourcePicker,
+        StrandsResourcePicker,
+    )
+
+    assert isinstance(bedrock.for_model("deepseek.v3.2").resources, ConverseResourcePicker)
+    assert isinstance(bedrock.for_model("openai.gpt-oss-120b-1:0").resources, StrandsResourcePicker)
+    assert isinstance(AgentFactory({}).for_model("x").resources, DeterministicResourcePicker)
     assert strands.model_id == "openai.gpt-oss-120b-1:0"
     assert isinstance(AgentFactory({}).for_model("x").curriculum, DeterministicCurriculumGenerator)
     assert isinstance(

@@ -73,6 +73,38 @@ class GeneratedCurriculum:
 
 
 @dataclass(frozen=True)
+class ResourcePick:
+    """One free resource shown for a topic (Slice 5f). The URL was built by code from the ID."""
+
+    kind: str  # video | book | article | course
+    resource_id: str
+    title: str
+    source: str
+    url: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class TopicResources:
+    """The free resources found for one topic of a plan, and how they were chosen (Slice 5f)."""
+
+    topic_id: str
+    picks: tuple[ResourcePick, ...]
+    source: str  # agent | fallback
+    method: str  # native | strands | deterministic
+    provider: str
+    model_id: str
+    found_at: str
+    missing: tuple[str, ...] = ()  # kinds whose search failed
+    videos: str = "ok"  # ok | resting (the daily YouTube limit) | unavailable
+    fallback_reason: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cost_micro_usd: int | None = None
+    price_as_of: str | None = None
+
+
+@dataclass(frozen=True)
 class PlanRequest:
     """Validated learner constraints used to create a plan."""
 
@@ -198,6 +230,7 @@ class StudyPlan:
     topics: tuple[PlanTopic, ...] = ()  # the version's own topics (Slice 5d); () before
     focus: FocusMetadata | None = None
     curriculum: GeneratedCurriculum | None = None  # Slice 5e: set for a typed subject only
+    resources: tuple[TopicResources, ...] = ()  # Slice 5f: per topic, shared by every version
 
 
 @dataclass(frozen=True)

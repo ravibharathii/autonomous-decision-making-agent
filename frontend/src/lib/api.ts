@@ -30,6 +30,27 @@ export type AwsUpdate = {
 
 export type ProgressStatus = "not_started" | "in_progress" | "done";
 
+// Slice 5f: free resources for a topic; every URL was built by the API from a search result.
+export type ResourcePick = {
+  kind: "video" | "book" | "article" | "course";
+  title: string;
+  source: string;
+  url: string;
+  reason: string;
+};
+
+export type TopicResources = {
+  topic_id: string;
+  picks: ResourcePick[];
+  source: "agent" | "fallback";
+  fallback_reason: string | null;
+  missing: string[];
+  videos: "ok" | "resting" | "unavailable";
+  found_at: string;
+  model_id: string;
+  cost_usd: number | null;
+};
+
 export type PlanActivity = {
   sequence: number;
   topic_id: string;
@@ -38,6 +59,7 @@ export type PlanActivity = {
   citations: Citation[];
   updates: AwsUpdate[];
   progress_status: ProgressStatus;
+  resources?: TopicResources | null;
 };
 
 export type Generation = {
@@ -468,4 +490,24 @@ export async function listModels(): Promise<ModelList> {
     throw new Error("Unable to load the models");
   }
   return response.json() as Promise<ModelList>;
+}
+
+export async function findResources(planId: string, topicId: string): Promise<TopicResources> {
+  const response = await fetch(`${API_URL}/plans/${planId}/topics/${topicId}/resources`, {
+    method: "POST",
+    headers: { "X-Learner-Id": learnerId() }
+  });
+  if (!response.ok) {
+    let detail = "Free resources could not be found.";
+    try {
+      const body = (await response.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") {
+        detail = body.detail;
+      }
+    } catch {
+      // not JSON: keep the general message
+    }
+    throw new Error(detail);
+  }
+  return response.json() as Promise<TopicResources>;
 }

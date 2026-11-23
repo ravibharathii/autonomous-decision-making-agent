@@ -112,3 +112,20 @@ def test_github_tokens_are_redacted_wherever_they_appear() -> None:
     assert attributes["tool.error"] == "rejected [REDACTED] today"
     assert attributes["tool.other"] == "classic [REDACTED] end"
     assert attributes["study_log.body.content"] == "Done: Runtime. github_pat is a word here."
+
+
+def test_google_api_keys_are_redacted_wherever_they_appear() -> None:
+    """Slice 5f: the YouTube key lives in AgentCore Identity, but an error text could echo it."""
+    sink = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(SanitizingSpanExporter(sink, True)))
+    canary = "AIza" + "SyCANARY0123456789abcdefghijklmnopq"
+    with provider.get_tracer("test").start_as_current_span("tool") as span:
+        span.set_attribute("gateway.error", f"https://www.googleapis.com/x?key={canary}&q=k8s")
+        span.set_attribute("resources.query.content", "AIza is just a word")
+
+    attributes = dict(sink.get_finished_spans()[0].attributes or {})
+
+    assert canary not in attributes["gateway.error"]
+    assert "[REDACTED]" in attributes["gateway.error"]
+    assert attributes["resources.query.content"] == "AIza is just a word"
