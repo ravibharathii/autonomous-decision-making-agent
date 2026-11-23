@@ -55,6 +55,24 @@ class Curriculum:
 
 
 @dataclass(frozen=True)
+class GeneratedCurriculum:
+    """A curriculum the plan's model generated for a typed subject (Slice 5e), stored with the
+    plan (META.curriculum) so every version, revision and rule reads the same topics."""
+
+    subject_name: str
+    topics: tuple[Topic, ...]
+    generator_model: str
+    provider: str
+    method: str  # native | strands | deterministic
+    attempts: int
+    latency_ms: int
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cost_micro_usd: int | None = None
+    price_as_of: str | None = None
+
+
+@dataclass(frozen=True)
 class PlanRequest:
     """Validated learner constraints used to create a plan."""
 
@@ -179,6 +197,7 @@ class StudyPlan:
     model_id: str | None = None  # the catalog model the learner chose (Slice 5c); None before
     topics: tuple[PlanTopic, ...] = ()  # the version's own topics (Slice 5d); () before
     focus: FocusMetadata | None = None
+    curriculum: GeneratedCurriculum | None = None  # Slice 5e: set for a typed subject only
 
 
 @dataclass(frozen=True)

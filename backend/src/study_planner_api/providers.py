@@ -10,6 +10,12 @@ import botocore.config
 from strands.models.bedrock import BedrockModel
 from strands.models.ollama import OllamaModel
 
+from study_planner_api.curriculum_generator import (
+    ConverseCurriculumGenerator,
+    CurriculumGenerator,
+    DeterministicCurriculumGenerator,
+    StrandsCurriculumGenerator,
+)
 from study_planner_api.explainer import PlanExplainer
 from study_planner_api.fake_chooser import FakeActivityChooser
 from study_planner_api.fake_drafter import FakeStudyLogDrafter
@@ -101,12 +107,15 @@ def build_drafter(env: Mapping[str, str]) -> StudyLogDrafter:
 
 @dataclass(frozen=True)
 class ModelAgents:
-    """The three agents a plan uses, all on one model (Slice 5c)."""
+    """The agents a plan uses, all on one model (Slice 5c)."""
 
     explainer: PlanExplainer
     chooser: ActivityChooser
     drafter: StudyLogDrafter
     focus: FocusPicker = field(default_factory=KeywordFocusPicker)  # Slice 5d
+    curriculum: CurriculumGenerator = field(  # Slice 5e
+        default_factory=DeterministicCurriculumGenerator
+    )
 
 
 def _native(model_id: str) -> bool:
@@ -148,18 +157,21 @@ class AgentFactory:
             )
         model, built_id = _strands_model(self._env, self.provider, model_id)
         focus: FocusPicker = KeywordFocusPicker()
+        curriculum: CurriculumGenerator = DeterministicCurriculumGenerator()
         if self.provider == "bedrock":
             region = self._env.get("BEDROCK_REGION", "us-east-2")
-            focus = (
-                ConverseFocusPicker(lambda: _runtime_client(region), built_id)
-                if _native(built_id)
-                else StrandsFocusPicker(model, self.provider, built_id)
-            )
+            if _native(built_id):
+                focus = ConverseFocusPicker(lambda: _runtime_client(region), built_id)
+                curriculum = ConverseCurriculumGenerator(lambda: _runtime_client(region), built_id)
+            else:
+                focus = StrandsFocusPicker(model, self.provider, built_id)
+                curriculum = StrandsCurriculumGenerator(model, self.provider, built_id)
         return ModelAgents(
             explainer or StrandsPlanExplainer(model, self.provider, built_id),
             chooser or StrandsActivityChooser(model, self.provider, built_id),
             drafter or StrandsStudyLogDrafter(model, self.provider, built_id),
             focus,
+            curriculum,
         )
 
     def for_model(self, model_id: str) -> ModelAgents:

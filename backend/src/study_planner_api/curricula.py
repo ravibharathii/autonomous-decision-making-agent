@@ -1,6 +1,8 @@
 """Configured curricula available in Slice 1."""
 
-from study_planner_api.domain import Curriculum, Topic
+from study_planner_api.domain import Curriculum, StudyPlan, Topic
+
+GENERATED_PREFIX = "generated-"  # Slice 5e: a generated subject's ID can never be a curated one
 
 
 class CurriculumNotFoundError(LookupError):
@@ -59,3 +61,16 @@ def get_curriculum(subject_id: str) -> Curriculum:
         return CURRICULA[subject_id]
     except KeyError as error:
         raise CurriculumNotFoundError(subject_id) from error
+
+
+def curated_by_name(name: str) -> Curriculum | None:
+    """The curated curriculum whose display name the learner typed (ignoring case), if any."""
+    wanted = name.strip().lower()
+    return next((c for c in CURRICULA.values() if c.display_name.lower() == wanted), None)
+
+
+def curriculum_for(plan: StudyPlan) -> Curriculum:
+    """The plan's curriculum: its own stored one when generated (Slice 5e), else the curated."""
+    if plan.curriculum is not None:
+        return Curriculum(plan.subject_id, plan.curriculum.subject_name, plan.curriculum.topics)
+    return get_curriculum(plan.subject_id)

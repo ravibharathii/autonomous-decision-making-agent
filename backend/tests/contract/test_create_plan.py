@@ -123,6 +123,13 @@ def test_create_plan_returns_persistable_version_one_contract(client: TestClient
             "model_id": "keyword-focus-v1",
         },
         "subject_topic_count": 9,
+        "curriculum": {
+            "source": "curated",
+            "subject_name": "AWS Bedrock AgentCore",
+            "generator_model": None,
+            "method": None,
+            "attempts": None,
+        },
     }
 
 

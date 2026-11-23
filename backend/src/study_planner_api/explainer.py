@@ -23,6 +23,8 @@ from study_planner_api.domain import (
 )
 
 PROMPT_VERSION = "plan_explainer_v5"
+# Slice 5e: generated subjects have no approved material, so the explainer has no tools.
+GENERATED_PROMPT_VERSION = "plan_explainer_generated_v1"
 
 # Loop limits (Slice 3c). Fixed in code: they cap cost and behaviour, so changing them is a
 # reviewed, tested change recorded with the prompt version.
@@ -165,6 +167,7 @@ class ExplanationRequest:
     weekly_minutes: int
     target_weeks: int
     revision_reason: str | None = None  # Slice 4c: why the learner revised; untrusted
+    topic_titles: tuple[str, ...] = ()  # Slice 5e: generated topics, whose IDs need titles
 
 
 @dataclass(frozen=True)
@@ -187,10 +190,11 @@ class PlanExplainer(Protocol):
         self,
         request: ExplanationRequest,
         cancel: threading.Event,
-        search: CourseSearch,
+        search: CourseSearch | None,
         updates: UpdatesLookup | None = None,
     ) -> ExplainerResult:
-        """Return structured explanations, searching only through search, stopping on cancel."""
+        """Return structured explanations, searching only through search (None: no tools),
+        stopping on cancel."""
         ...
 
 
@@ -213,13 +217,17 @@ def allocate_minutes(weights: tuple[int, ...], budget: int) -> list[int]:
 
 
 def _rejection(
-    plan: StudyPlan, output: PlanExplanation, search: CourseSearch, updates: UpdatesLookup | None
+    plan: StudyPlan,
+    output: PlanExplanation,
+    search: CourseSearch | None,
+    updates: UpdatesLookup | None,
 ) -> str | None:
     expected = [activity.topic_id for activity in plan.activities]
     if [item.topic_id for item in output.activities] != expected:
         return "topics_mismatch"
     # Citations are checked, not trusted: each must be a chunk the tool returned in this run.
-    if any(cited not in search.retrieved for item in output.activities for cited in item.citations):
+    retrieved = search.retrieved if search else {}
+    if any(cited not in retrieved for item in output.activities for cited in item.citations):
         return "citation_invalid"
     returned = updates.returned if updates else {}
     if any(update not in returned for item in output.activities for update in item.updates):
@@ -227,7 +235,9 @@ def _rejection(
     return None
 
 
-def _citations(chunk_ids: list[str], search: CourseSearch) -> tuple[Citation, ...]:
+def _citations(chunk_ids: list[str], search: CourseSearch | None) -> tuple[Citation, ...]:
+    if search is None:
+        return ()  # a generated plan: any citation was already rejected
     unique = dict.fromkeys(chunk_ids)
     return tuple(
         Citation(
@@ -245,7 +255,7 @@ def _traced_call(
     explainer: PlanExplainer,
     request: ExplanationRequest,
     cancel: threading.Event,
-    search: CourseSearch,
+    search: CourseSearch | None,
     updates: UpdatesLookup | None,
 ) -> ExplainerResult:
     with tracer.start_as_current_span("explainer.call"):
@@ -259,15 +269,17 @@ def explain_plan(
     curriculum: Curriculum,
     explainer: PlanExplainer,
     timeout_seconds: float,
-    material: Searcher,
+    material: Searcher | None,
     revision_reason: str | None = None,
     tools: ToolGateway | None = None,
 ) -> StudyPlan:
-    """Return an agent-explained plan, or the baseline plan labelled with a fallback reason."""
+    """Return an agent-explained plan, or the baseline plan labelled with a fallback reason.
+
+    With no material (Slice 5e, a generated subject) the explainer has no tools at all."""
     attributes = {
         "gen_ai.provider.name": explainer.provider,
         "gen_ai.request.model": explainer.model_id,
-        "prompt.version": PROMPT_VERSION,
+        "prompt.version": PROMPT_VERSION if material is not None else GENERATED_PROMPT_VERSION,
     }
     with tracer.start_as_current_span("plan.explain", attributes=attributes):
         explained = _explain(
@@ -300,12 +312,13 @@ def _explain(
     curriculum: Curriculum,
     explainer: PlanExplainer,
     timeout_seconds: float,
-    material: Searcher,
+    material: Searcher | None,
     revision_reason: str | None,
     tools: ToolGateway | None,
 ) -> StudyPlan:
-    search = CourseSearch(material, plan.subject_id)
-    updates = UpdatesLookup(tools) if tools is not None else None
+    search = CourseSearch(material, plan.subject_id) if material is not None else None
+    updates = UpdatesLookup(tools) if tools is not None and search is not None else None
+    titles = {topic.topic_id: topic.label for topic in curriculum.topics}
     request = ExplanationRequest(
         subject_name=curriculum.display_name,
         goal=plan.goal,
@@ -313,6 +326,11 @@ def _explain(
         weekly_minutes=plan.weekly_minutes,
         target_weeks=plan.target_weeks,
         revision_reason=revision_reason,
+        topic_titles=(
+            tuple(titles[activity.topic_id] for activity in plan.activities)
+            if search is None
+            else ()
+        ),
     )
     budget = plan.weekly_minutes * plan.target_weeks
     cancel = threading.Event()
@@ -345,7 +363,7 @@ def _explain(
         error_type = type(error).__name__
     finally:
         executor.shutdown(wait=False)
-    if search.failed and reason != "timeout":
+    if search is not None and search.failed and reason != "timeout":
         # A failed search means the explanations may rest on missing material.
         reason = "retrieval_error"
         error_type = None
@@ -364,12 +382,12 @@ def _explain(
             source=source,
             provider=explainer.provider,
             model_id=explainer.model_id,
-            prompt_version=PROMPT_VERSION,
+            prompt_version=PROMPT_VERSION if search is not None else GENERATED_PROMPT_VERSION,
             latency_ms=round((time.perf_counter() - started) * 1000),
             input_tokens=result.input_tokens if result else None,
             output_tokens=result.output_tokens if result else None,
             fallback_reason=reason,
-            searches=search.searches,
+            searches=search.searches if search is not None else 0,
             model_turns=result.model_turns if result else None,
         )
 

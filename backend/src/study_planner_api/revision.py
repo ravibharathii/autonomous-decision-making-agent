@@ -77,7 +77,7 @@ def revise_plan(
     curriculum: Curriculum,
     explainer: PlanExplainer,
     timeout_seconds: float,
-    material: Searcher,
+    material: Searcher | None,
     correlation_id: str,
     now: str,
     tools: ToolGateway | None = None,
@@ -86,7 +86,8 @@ def revise_plan(
     """Return version current.version + 1. The caller stores it; current is never changed.
 
     With a new focus (Slice 5d: the goal changed), the path becomes the new focus's path plus
-    every done topic; topics not done and off the new path are dropped.
+    every done topic; topics not done and off the new path are dropped. A generated subject
+    (Slice 5e) passes no material and no tools: the stored topics are never regenerated.
     """
     done = {progress.topic_id for progress in current.progress if progress.status == "done"}
     current_ids = [a.topic_id for a in current.activities]

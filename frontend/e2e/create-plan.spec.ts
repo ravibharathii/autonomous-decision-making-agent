@@ -37,7 +37,8 @@ test("plans and restores a learner-selected second subject", async ({ page }) =>
   await expect(subject).toBeEnabled();
   await expect(subject.getByRole("option")).toHaveText([
     "AWS Bedrock AgentCore",
-    "Azure AI Foundry"
+    "Azure AI Foundry",
+    "Another subject…" // Slice 5e: a typed subject
   ]);
 
   await subject.selectOption({ label: "Azure AI Foundry" });

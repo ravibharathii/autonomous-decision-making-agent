@@ -26,12 +26,12 @@ class FakePlanExplainer:
         self,
         request: ExplanationRequest,
         cancel: threading.Event,
-        search: CourseSearch,
+        search: CourseSearch | None,
         updates: UpdatesLookup | None = None,
     ) -> ExplainerResult:
         if FAILURE_MARKER in request.goal:
             raise RuntimeError("simulated model failure")
-        found = search(request.goal)
+        found = search(request.goal) if search is not None else []
         citations = [found[0].chunk_id] if found else []
         recent = updates(request.goal) if updates is not None else []
         first_update = [recent[0]["update_id"]] if recent else []

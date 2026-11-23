@@ -1,5 +1,7 @@
+// A curated subject_id, or a typed subject_name (Slice 5e), never both.
 export type CreatePlanRequest = {
-  subject_id: string;
+  subject_id?: string;
+  subject_name?: string;
   goal: string;
   weekly_minutes: number;
   target_weeks: number;
@@ -91,7 +93,17 @@ export type Focus = {
   model_id: string;
 };
 
-export type Plan = CreatePlanRequest & {
+// Where the plan's topics came from (Slice 5e).
+export type CurriculumInfo = {
+  source: "curated" | "generated";
+  subject_name: string | null;
+  generator_model?: string | null;
+  method?: string | null;
+  attempts?: number | null;
+};
+
+export type Plan = Omit<CreatePlanRequest, "subject_id" | "subject_name"> & {
+  subject_id: string;
   plan_id: string;
   correlation_id: string;
   version: number;
@@ -106,6 +118,7 @@ export type Plan = CreatePlanRequest & {
   topics?: PlanTopic[];
   focus?: Focus | null;
   subject_topic_count?: number | null;
+  curriculum?: CurriculumInfo | null;
 };
 
 export type RevisionRequest = {
@@ -124,6 +137,9 @@ export type PlanVersionSummary = {
   target_weeks: number;
   goal: string;
 };
+
+// The API refused the plan with a message meant for the learner (Slice 5e: no curriculum).
+export class PlanRefusedError extends Error {}
 
 // Someone revised the plan first: the learner must reload before revising again.
 export class PlanConflictError extends Error {
@@ -175,6 +191,12 @@ export async function createPlan(request: CreatePlanRequest): Promise<Plan> {
     headers: { "Content-Type": "application/json", "X-Learner-Id": learnerId() },
     body: JSON.stringify(request)
   });
+  if (response.status === 422) {
+    const body = (await response.json()) as { detail?: unknown };
+    if (typeof body.detail === "string") {
+      throw new PlanRefusedError(body.detail);
+    }
+  }
   if (!response.ok) {
     throw new Error("Unable to create the study plan");
   }

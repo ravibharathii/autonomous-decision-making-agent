@@ -302,13 +302,14 @@ describe("study planner page", () => {
     expect(screen.getByRole("button", { name: "Create study plan" })).toBeDisabled();
   });
 
-  it("keeps plan creation disabled when no subjects are configured", async () => {
+  it("offers only another subject, and waits for a choice, when none are configured", async () => {
     vi.mocked(api.listSubjects).mockResolvedValue([]);
 
     render(<Page />);
 
     await waitFor(() => expect(api.listSubjects).toHaveBeenCalled());
-    expect(within(screen.getByLabelText("Subject")).queryAllByRole("option")).toHaveLength(0);
+    const options = within(screen.getByLabelText("Subject")).queryAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual(["Another subject…"]);
     expect(screen.getByRole("button", { name: "Create study plan" })).toBeDisabled();
   });
 

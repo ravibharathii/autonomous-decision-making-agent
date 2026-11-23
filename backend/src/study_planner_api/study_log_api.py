@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from study_planner_api.curricula import get_curriculum
+from study_planner_api.curricula import curriculum_for
 from study_planner_api.domain import StudyPlan
 from study_planner_api.study_log import NOTE_MAX_LENGTH, NoteRejectedError
 from study_planner_api.study_log_service import (
@@ -158,9 +158,7 @@ def study_log_router(
         learner_id = learner(x_learner_id)
         plan = owned_plan(plan_id, learner_id)
         try:
-            log = service().draft(
-                plan, get_curriculum(plan.subject_id), learner_id, payload.note or None
-            )
+            log = service().draft(plan, curriculum_for(plan), learner_id, payload.note or None)
         except NoteRejectedError as error:
             words = NOTE_WORDS[str(error)]
             raise HTTPException(

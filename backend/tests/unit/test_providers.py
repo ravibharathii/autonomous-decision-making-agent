@@ -224,6 +224,29 @@ def test_the_focus_picker_follows_each_model_s_structured_output_support() -> No
     )
 
 
+def test_the_curriculum_generator_follows_each_model_s_structured_output_support() -> None:
+    from study_planner_api.curriculum_generator import (
+        ConverseCurriculumGenerator,
+        DeterministicCurriculumGenerator,
+        StrandsCurriculumGenerator,
+    )
+    from study_planner_api.providers import AgentFactory
+
+    bedrock = AgentFactory({"MODEL_PROVIDER": "bedrock", "BEDROCK_REGION": "us-east-2"})
+
+    native = bedrock.for_model("deepseek.v3.2").curriculum
+    strands = bedrock.for_model("openai.gpt-oss-120b-1:0").curriculum
+
+    assert isinstance(native, ConverseCurriculumGenerator) and native.model_id == "deepseek.v3.2"
+    assert isinstance(strands, StrandsCurriculumGenerator)
+    assert strands.model_id == "openai.gpt-oss-120b-1:0"
+    assert isinstance(AgentFactory({}).for_model("x").curriculum, DeterministicCurriculumGenerator)
+    assert isinstance(
+        AgentFactory({"MODEL_PROVIDER": "ollama", "OLLAMA_MODEL": "m"}).for_model("x").curriculum,
+        DeterministicCurriculumGenerator,
+    )
+
+
 def test_the_catalog_records_native_structured_output_from_the_probe() -> None:
     from study_planner_api.model_catalog import CATALOG
 

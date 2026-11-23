@@ -17,6 +17,7 @@ from study_planner_api.domain import (
     Citation,
     ConstraintChange,
     FocusMetadata,
+    GeneratedCurriculum,
     GenerationMetadata,
     PlanActivity,
     PlanPage,
@@ -24,6 +25,7 @@ from study_planner_api.domain import (
     PlanTopic,
     PlanVersionSummary,
     StudyPlan,
+    Topic,
     TopicMinutesChange,
     TopicProgress,
     WhatChanged,
@@ -75,6 +77,8 @@ class DynamoDBPlanRepository:
             metadata["generation"] = dict(plan.generation.__dict__)
         if plan.model_id is not None:
             metadata["model_id"] = plan.model_id
+        if plan.curriculum is not None:
+            metadata["curriculum"] = _curriculum_item(plan.curriculum)
         _snapshot(metadata, plan)
         if plan.learner_id is not None and plan.created_at is not None:
             # Only plan items carry the index keys, so the index stays sparse.
@@ -400,6 +404,7 @@ def _version(
             for t in source.get("topics", [])
         ),
         focus=_focus(source.get("focus")),
+        curriculum=_curriculum(metadata.get("curriculum")),
     )
 
 
@@ -422,6 +427,37 @@ def _snapshot(item: dict[str, Any], plan: StudyPlan) -> None:
         ]
     if plan.focus is not None:
         item["focus"] = dict(plan.focus.__dict__)
+
+
+def _curriculum_item(curriculum: GeneratedCurriculum) -> dict[str, Any]:
+    """Slice 5e: the whole generated curriculum, once per plan, in META."""
+    item = dict(curriculum.__dict__)
+    item["source"] = "generated"
+    item["topics"] = [
+        {"topic_id": t.topic_id, "title": t.title, "prerequisites": list(t.prerequisites)}
+        for t in curriculum.topics
+    ]
+    return item
+
+
+def _curriculum(item: dict[str, Any] | None) -> GeneratedCurriculum | None:
+    if item is None:
+        return None
+    return GeneratedCurriculum(
+        subject_name=item["subject_name"],
+        topics=tuple(
+            Topic(t["topic_id"], tuple(t["prerequisites"]), t["title"]) for t in item["topics"]
+        ),
+        generator_model=item["generator_model"],
+        provider=item["provider"],
+        method=item["method"],
+        attempts=_as_int(item["attempts"]),
+        latency_ms=_as_int(item["latency_ms"]),
+        input_tokens=_optional_int(item.get("input_tokens")),
+        output_tokens=_optional_int(item.get("output_tokens")),
+        cost_micro_usd=_optional_int(item.get("cost_micro_usd")),
+        price_as_of=item.get("price_as_of"),
+    )
 
 
 def _focus(item: dict[str, Any] | None) -> FocusMetadata | None:
