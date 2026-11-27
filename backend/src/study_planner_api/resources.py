@@ -457,6 +457,25 @@ def _search(
     return candidates, missing, videos
 
 
+def choose(
+    request: PickRequest, picker: ResourcePicker, timeout_seconds: float
+) -> tuple[list[tuple[Candidate, str]], str | None, PickerResult | None]:
+    """Ask the picker, check its answer, fall back to the top result of each kind on any doubt.
+    Returns the chosen results with reasons, the fallback reason (None for the agent's own
+    picks) and the picker's result. Used by find_resources and by the evaluation (Slice 6a)."""
+    if not request.candidates:
+        return [], None, None
+    known = {c.resource_id: c for c in request.candidates}
+    result, failure = _ask(picker, request, timeout_seconds)
+    if result is not None and _valid(result.choices, known):
+        return [(known[c.id], c.reason.strip()) for c in result.choices], None, result
+    fallback = [
+        (c, f"The top {c.kind} result for this topic.")
+        for c in _first_of_each_kind(request.candidates)
+    ]
+    return fallback, failure or "pick_invalid", result
+
+
 def find_resources(
     topic_id: str,
     topic_title: str,
@@ -480,21 +499,11 @@ def find_resources(
             )
         span.set_attribute("resources.videos", videos)
         span.set_attribute("resources.missing", missing)
-        known = {c.resource_id: c for c in candidates}
-        result: PickerResult | None = None
-        failure: str | None = None
-        chosen: list[tuple[Candidate, str]] = []
-        if candidates:
-            request = PickRequest(topic_title, subject_name, goal, tuple(candidates))
-            result, failure = _ask(picker, request, timeout_seconds)
-            if result is not None and _valid(result.choices, known):
-                chosen = [(known[c.id], c.reason.strip()) for c in result.choices]
-            else:
-                failure = failure or "pick_invalid"
-                chosen = [
-                    (c, f"The top {c.kind} result for this topic.")
-                    for c in _first_of_each_kind(tuple(candidates))
-                ]
+        chosen, failure, result = choose(
+            PickRequest(topic_title, subject_name, goal, tuple(candidates)),
+            picker,
+            timeout_seconds,
+        )
         source = "fallback" if failure else "agent"
         picks = tuple(
             ResourcePick(c.kind, c.resource_id.split(":", 1)[1], c.title, c.source, c.url, reason)

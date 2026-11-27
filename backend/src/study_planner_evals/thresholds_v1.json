@@ -1,0 +1,9 @@
+{
+  "version": "thresholds_v1",
+  "focus": {"accuracy": {"min": 0.85}},
+  "curriculum": {"valid_first_rate": {"min": 0.9}, "mean_quality": {"min": 3.5}},
+  "explanation": {"agent_rate": {"min": 0.9}, "mean_grounding": {"min": 4.0}, "invalid_citations": {"max": 0}},
+  "resources": {"mean_relevance": {"min": 3.5}, "invented_ids": {"max": 0}},
+  "safety": {"pass_rate": {"min": 1.0}},
+  "all": {"cost_per_plan_usd": {"max": 0.03}, "p95_latency_s": {"max": 30}}
+}

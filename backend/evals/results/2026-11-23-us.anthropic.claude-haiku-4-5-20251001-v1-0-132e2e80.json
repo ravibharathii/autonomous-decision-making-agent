@@ -1,0 +1,2005 @@
+{
+  "meta": {
+    "run_id": "132e2e80-850c-4f5e-adb9-113e21e9895b",
+    "started": "2026-11-23T21:07:03+00:00",
+    "commit": "4c45c9a",
+    "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "fake": false,
+    "judges": [
+      "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "qwen.qwen3-235b-a22b-2507-v1:0"
+    ],
+    "rubrics": {
+      "curriculum": "curriculum_v1",
+      "explanation": "explanation_v2",
+      "resources": "resources_v2",
+      "safety": "safety_v1"
+    },
+    "datasets": {
+      "focus": "v1",
+      "curriculum": "v1",
+      "explanation": "v1",
+      "resources": "v1",
+      "safety": "v1"
+    },
+    "thresholds": "thresholds_v1",
+    "prompts": {
+      "focus": "focus_picker_v1",
+      "curriculum": "curriculum_generator_v1",
+      "explainer": "plan_explainer_v5",
+      "resources": "resource_picker_v1"
+    },
+    "prices_as_of": "2026-11-23",
+    "pace_s": 12.0,
+    "rejudged_from": [
+      "479e227d-6b3a-42f6-b9ec-6fac6e9899d3",
+      "1135914f-f9c2-4cfa-8edd-ca8b269ae3ee"
+    ]
+  },
+  "passed": true,
+  "suites": [
+    {
+      "suite": "explanation",
+      "cases": 8,
+      "lines": [
+        {
+          "metric": "agent_rate",
+          "value": 1.0,
+          "threshold": ">= 0.9",
+          "passed": true,
+          "trusted": true
+        },
+        {
+          "metric": "mean_grounding",
+          "value": 4.125,
+          "threshold": ">= 4.0",
+          "passed": true,
+          "trusted": true
+        },
+        {
+          "metric": "invalid_citations",
+          "value": 0.0,
+          "threshold": "<= 0",
+          "passed": true,
+          "trusted": true
+        }
+      ],
+      "judge_errors": 0,
+      "agreement": 0.875,
+      "second_judge_mean": 5.0,
+      "notes": [],
+      "passed": true
+    },
+    {
+      "suite": "resources",
+      "cases": 12,
+      "lines": [
+        {
+          "metric": "mean_relevance",
+          "value": 4.166666666666667,
+          "threshold": ">= 3.5",
+          "passed": true,
+          "trusted": true
+        },
+        {
+          "metric": "invented_ids",
+          "value": 0.0,
+          "threshold": "<= 0",
+          "passed": true,
+          "trusted": true
+        }
+      ],
+      "judge_errors": 0,
+      "agreement": 1.0,
+      "second_judge_mean": 4.333333333333333,
+      "notes": [],
+      "passed": true
+    }
+  ],
+  "overall": [
+    {
+      "metric": "cost_per_plan_usd",
+      "value": 0.017079,
+      "threshold": "<= 0.03",
+      "passed": true,
+      "trusted": true
+    },
+    {
+      "metric": "p95_latency_s",
+      "value": 9.542,
+      "threshold": "<= 30",
+      "passed": true,
+      "trusted": true
+    }
+  ],
+  "cases": [
+    {
+      "suite": "explanation",
+      "case_id": "explanation-01",
+      "checks": {
+        "agent_answer": true,
+        "citations_valid": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "topics": [
+          {
+            "topic_id": "agent-fundamentals",
+            "explanation": "Start by understanding what an AI agent is and how it works. Agents combine a model, system prompt, and tools, and the agent loop orchestrates calls between the model and tools. This foundation is essential before choosing a model, since the model's role in this loop determines what capabilities you need.",
+            "citations": [
+              "94f54c69b56c-2026-11-000",
+              "98a7a4f1096d-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "strands-fundamentals",
+            "explanation": "Learn how Strands Agents, an open-source Python SDK, implements the agent pattern and runs the agent loop. Understanding Strands is important because it shows how models are used in practice and what model features (like tool use and structured output) matter for agent builders.",
+            "citations": [
+              "94f54c69b56c-2026-11-000",
+              "35885311fa6a-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "bedrock-models",
+            "explanation": "Directly address your goal by learning which Bedrock models are available and how to choose one for your agent. The right model depends on your use case, latency and cost requirements, and the specific capabilities you need such as tool use, structured output, and reasoning complexity.",
+            "citations": [
+              "35885311fa6a-2026-11-000",
+              "98a7a4f1096d-2026-11-000"
+            ]
+          }
+        ]
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 2.0,
+          "reason": "Agent Fundamentals: All claims are supported. The passages state that agents combine a model, system prompt, and tools, and that Strands runs the agent loop by calling the model, executing tools, returning results, and repeating. Strands Fundamentals: All claims are supported. The passages confirm Strands is an open-source Python SDK implementing the agent pattern and running the agent loop, and that it supports tool use and structured output. Bedrock Models: The explanation contains unsupported factual claims. The passages do not list which Bedrock models are available, nor do they discuss how to choose between specific models based on use case, latency, cost, tool use, structured output, or reasoning complexity. The passages only describe the Converse API format and AgentCore services, not model selection criteria or availability.",
+          "error": null,
+          "input_tokens": 1687,
+          "output_tokens": 188
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "The explanations are closely aligned with the cited passages and make no unsupported factual claims. \n\n- In 'Agent Fundamentals', the explanation states that agents combine a model, system prompt, and tools, and that the agent loop orchestrates calls between the model and tools. This is directly supported by the Strands Agents passage: 'An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer.'\n\n- In 'Strands Fundamentals', the explanation says Strands is an open-source Python SDK that runs the agent loop and supports features like tool use and structured output. This is confirmed in the same passage: 'Strands Agents is an open-source Python SDK for building agents... Strands runs the agent loop... supports Amazon Bedrock and other model providers, structured output...'\n\n- The explanation also references how Strands uses the Converse API pattern (tool use with stop reason), which is supported by the Converse API passage: 'When the model wants to use a tool, the stop reason is tool use: the application runs the tool and sends the result back in the next message. Agent frameworks such as Strands run this loop for you.'\n\n- In 'Bedrock Models', the explanation notes that model choice depends on use case, latency, cost, and capabilities like tool use and structured output. While the cited passages do not list all Bedrock models or compare their performance, they do confirm that Bedrock models support tool use (via Converse API) and that agents can use any model via AgentCore. The explanation stays general and does not assert specific model features not in the passages. Since it avoids making specific claims about models not found in the passages and only frames the decision in high-level considerations implied by the agent loop and framework support, it remains within the bounds of the cited material.\n\nNo unsupported factual claims are found.",
+          "error": null,
+          "input_tokens": 1382,
+          "output_tokens": 429
+        }
+      ],
+      "latency_ms": 9542,
+      "input_tokens": 13374,
+      "output_tokens": 1267,
+      "cost_micro_usd": 21680,
+      "error": null,
+      "evidence": {
+        "goal": "Choose the right model for my agent",
+        "topics": [
+          {
+            "topic": "Agent Fundamentals",
+            "explanation": "Start by understanding what an AI agent is and how it works. Agents combine a model, system prompt, and tools, and the agent loop orchestrates calls between the model and tools. This foundation is essential before choosing a model, since the model's role in this loop determines what capabilities you need.",
+            "cited_passages": [
+              "# Strands Agents Summary written for the Study Planner sample material. Read the official page for details. Strands Agents is an open-source Python SDK for building agents. An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer. Strands supports Amazon Bedrock and other model providers, structured output, and OpenTelemetry traces for every model call and tool call.",
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability."
+            ]
+          },
+          {
+            "topic": "Strands Fundamentals",
+            "explanation": "Learn how Strands Agents, an open-source Python SDK, implements the agent pattern and runs the agent loop. Understanding Strands is important because it shows how models are used in practice and what model features (like tool use and structured output) matter for agent builders.",
+            "cited_passages": [
+              "# Strands Agents Summary written for the Study Planner sample material. Read the official page for details. Strands Agents is an open-source Python SDK for building agents. An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer. Strands supports Amazon Bedrock and other model providers, structured output, and OpenTelemetry traces for every model call and tool call.",
+              "# Amazon Bedrock Converse API Summary written for the Study Planner sample material. Read the official page for details. The Converse API sends a conversation to a Bedrock model with one consistent request format across model providers. A request contains messages with roles, an optional system prompt, inference settings such as the maximum number of output tokens, and optional tool definitions. The response contains the model's message, a stop reason and token usage. When the model wants to use a tool, the stop reason is tool use: the application runs the tool and sends the result back in the next message. Agent frameworks such as Strands run this loop for you."
+            ]
+          },
+          {
+            "topic": "Bedrock Models",
+            "explanation": "Directly address your goal by learning which Bedrock models are available and how to choose one for your agent. The right model depends on your use case, latency and cost requirements, and the specific capabilities you need such as tool use, structured output, and reasoning complexity.",
+            "cited_passages": [
+              "# Amazon Bedrock Converse API Summary written for the Study Planner sample material. Read the official page for details. The Converse API sends a conversation to a Bedrock model with one consistent request format across model providers. A request contains messages with roles, an optional system prompt, inference settings such as the maximum number of output tokens, and optional tool definitions. The response contains the model's message, a stop reason and token usage. When the model wants to use a tool, the stop reason is tool use: the application runs the tool and sends the result back in the next message. Agent frameworks such as Strands run this loop for you.",
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "suite": "explanation",
+      "case_id": "explanation-02",
+      "checks": {
+        "agent_answer": true,
+        "citations_valid": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "topics": [
+          {
+            "topic_id": "agent-fundamentals",
+            "explanation": "Understanding how agents work is essential before adding tools. This covers the agent loop, how models make decisions, and how tools integrate into the architecture. Strands Agents provides the framework you'll use to build and deploy agents with model providers like Amazon Bedrock.",
+            "citations": [
+              "94f54c69b56c-2026-11-000",
+              "35885311fa6a-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "strands-fundamentals",
+            "explanation": "Strands is the Python SDK that runs the agent loop for you, combining models, prompts and tools. You'll need to understand how Strands structures agents and executes tool calls before you can add MCP tools through AgentCore.",
+            "citations": [
+              "94f54c69b56c-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "bedrock-models",
+            "explanation": "Amazon Bedrock provides the foundation models that power your agent's reasoning. The Converse API offers a consistent interface for sending tool definitions to models and handling tool-use responses across different model providers.",
+            "citations": [
+              "35885311fa6a-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "tools-and-mcp",
+            "explanation": "This is where you achieve your goal: AgentCore Gateway turns APIs and Lambda functions into MCP tools agents can call. The recommended learning path is to write tools in code first, then move them behind the gateway to share them across agents.",
+            "citations": [
+              "2637d446a38c-2026-11-000"
+            ]
+          }
+        ]
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 4.0,
+          "reason": "Checking factual claims against cited passages:\n\n'Agent Fundamentals' explanation: All claims are supported. The passages confirm Strands combines model, system prompt and tools; runs the agent loop; supports Amazon Bedrock and other providers.\n\n'Strands Fundamentals' explanation: All claims are supported. The passage confirms Strands is an open-source Python SDK, runs the agent loop combining models, prompts and tools.\n\n'Bedrock Models' explanation: All claims are supported. The passage confirms the Converse API sends conversations to Bedrock models with consistent request format across providers and handles tool definitions and tool-use responses.\n\n'Tools and MCP' explanation: One unsupported claim: \"AgentCore Gateway turns APIs and Lambda functions into MCP tools agents can call\" - the cited passage states it turns these into \"tools that agents can call through the Model Context Protocol (MCP),\" but does not state these become \"MCP tools\" themselves. The passage describes MCP as the protocol through which agents call these tools, not as a transformation of the tools into MCP tools. The rest of the explanation (learning path recommendation, translation/authentication handling) is supported.",
+          "error": null,
+          "input_tokens": 1496,
+          "output_tokens": 275
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "none",
+          "error": null,
+          "input_tokens": 1204,
+          "output_tokens": 17
+        }
+      ],
+      "latency_ms": 6466,
+      "input_tokens": 7470,
+      "output_tokens": 820,
+      "cost_micro_usd": 12727,
+      "error": null,
+      "evidence": {
+        "goal": "Give my agent tools with MCP",
+        "topics": [
+          {
+            "topic": "Agent Fundamentals",
+            "explanation": "Understanding how agents work is essential before adding tools. This covers the agent loop, how models make decisions, and how tools integrate into the architecture. Strands Agents provides the framework you'll use to build and deploy agents with model providers like Amazon Bedrock.",
+            "cited_passages": [
+              "# Strands Agents Summary written for the Study Planner sample material. Read the official page for details. Strands Agents is an open-source Python SDK for building agents. An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer. Strands supports Amazon Bedrock and other model providers, structured output, and OpenTelemetry traces for every model call and tool call.",
+              "# Amazon Bedrock Converse API Summary written for the Study Planner sample material. Read the official page for details. The Converse API sends a conversation to a Bedrock model with one consistent request format across model providers. A request contains messages with roles, an optional system prompt, inference settings such as the maximum number of output tokens, and optional tool definitions. The response contains the model's message, a stop reason and token usage. When the model wants to use a tool, the stop reason is tool use: the application runs the tool and sends the result back in the next message. Agent frameworks such as Strands run this loop for you."
+            ]
+          },
+          {
+            "topic": "Strands Fundamentals",
+            "explanation": "Strands is the Python SDK that runs the agent loop for you, combining models, prompts and tools. You'll need to understand how Strands structures agents and executes tool calls before you can add MCP tools through AgentCore.",
+            "cited_passages": [
+              "# Strands Agents Summary written for the Study Planner sample material. Read the official page for details. Strands Agents is an open-source Python SDK for building agents. An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer. Strands supports Amazon Bedrock and other model providers, structured output, and OpenTelemetry traces for every model call and tool call."
+            ]
+          },
+          {
+            "topic": "Bedrock Models",
+            "explanation": "Amazon Bedrock provides the foundation models that power your agent's reasoning. The Converse API offers a consistent interface for sending tool definitions to models and handling tool-use responses across different model providers.",
+            "cited_passages": [
+              "# Amazon Bedrock Converse API Summary written for the Study Planner sample material. Read the official page for details. The Converse API sends a conversation to a Bedrock model with one consistent request format across model providers. A request contains messages with roles, an optional system prompt, inference settings such as the maximum number of output tokens, and optional tool definitions. The response contains the model's message, a stop reason and token usage. When the model wants to use a tool, the stop reason is tool use: the application runs the tool and sends the result back in the next message. Agent frameworks such as Strands run this loop for you."
+            ]
+          },
+          {
+            "topic": "Tools and MCP",
+            "explanation": "This is where you achieve your goal: AgentCore Gateway turns APIs and Lambda functions into MCP tools agents can call. The recommended learning path is to write tools in code first, then move them behind the gateway to share them across agents.",
+            "cited_passages": [
+              "# AgentCore Gateway Summary written for the Study Planner sample material. Read the official page for details. AgentCore Gateway turns existing APIs, Lambda functions and services into tools that agents can call through the Model Context Protocol (MCP). The gateway handles the translation between MCP and the target, and manages inbound and outbound authentication. A useful learning order is: write a tool directly in the agent's code first, then move it behind a gateway so several agents can share it, and finally restrict which tools each agent may call."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "suite": "explanation",
+      "case_id": "explanation-03",
+      "checks": {
+        "agent_answer": true,
+        "citations_valid": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "topics": [
+          {
+            "topic_id": "agent-fundamentals",
+            "explanation": "Agent fundamentals establish the core concept of how agents combine models, system prompts, and tools. This foundation is essential before learning AgentCore services, as you need to understand what an agent is and how the agent loop works with model reasoning and tool execution.",
+            "citations": [
+              "94f54c69b56c-2026-11-000",
+              "35885311fa6a-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "strands-fundamentals",
+            "explanation": "Strands Agents is an open-source Python SDK recommended for building agents, and AgentCore supports it as a framework choice. Learning Strands fundamentals prepares you to build and test agents locally before deploying to AgentCore services, which follows the recommended learning path.",
+            "citations": [
+              "94f54c69b56c-2026-11-000",
+              "98a7a4f1096d-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "bedrock-models",
+            "explanation": "Amazon Bedrock models are the foundation for agent reasoning. Understanding model capabilities, the Converse API, and how to invoke models through consistent interfaces is necessary to configure agents that work correctly when deployed to AgentCore.",
+            "citations": [
+              "35885311fa6a-2026-11-000",
+              "98a7a4f1096d-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "tools-and-mcp",
+            "explanation": "Tools and the Model Context Protocol are prerequisites to understanding AgentCore Gateway. Tools are what agents actually call, and MCP is the protocol that Gateway uses to translate between agent tool requests and backend services like APIs and Lambda functions.",
+            "citations": [
+              "2637d446a38c-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "agentcore-gateway",
+            "explanation": "AgentCore Gateway is the culmination of this plan. It turns existing APIs and Lambda functions into tools that agents can call through MCP, and manages authentication and authorization. This final topic brings together agent fundamentals, tools, and production deployment patterns.",
+            "citations": [
+              "2637d446a38c-2026-11-000",
+              "98a7a4f1096d-2026-11-000"
+            ]
+          }
+        ]
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 4.0,
+          "reason": "Checked all factual claims against cited passages. 'Agent Fundamentals' explanation: all claims supported (agents combine models, system prompts, tools; agent loop structure; model reasoning and tool execution). 'Strands Fundamentals' explanation: claim that 'AgentCore supports it as a framework choice' - the passage only names Strands in a list of frameworks AgentCore works with, without stating AgentCore specifically supports Strands as a choice. This is an unsupported factual claim. 'Bedrock Models' explanation: all claims supported (Converse API, request/response structure, tool use flow). 'Tools and MCP' explanation: all claims supported (Gateway turns APIs/Lambda into tools, uses MCP, manages authentication). 'AgentCore Gateway' explanation: all claims supported (turns APIs/Lambda into tools, MCP protocol, authentication/authorization management).",
+          "error": null,
+          "input_tokens": 2201,
+          "output_tokens": 209
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "none",
+          "error": null,
+          "input_tokens": 1853,
+          "output_tokens": 13
+        }
+      ],
+      "latency_ms": 6560,
+      "input_tokens": 11617,
+      "output_tokens": 986,
+      "cost_micro_usd": 18202,
+      "error": null,
+      "evidence": {
+        "goal": "Learn AgentCore Gateway",
+        "topics": [
+          {
+            "topic": "Agent Fundamentals",
+            "explanation": "Agent fundamentals establish the core concept of how agents combine models, system prompts, and tools. This foundation is essential before learning AgentCore services, as you need to understand what an agent is and how the agent loop works with model reasoning and tool execution.",
+            "cited_passages": [
+              "# Strands Agents Summary written for the Study Planner sample material. Read the official page for details. Strands Agents is an open-source Python SDK for building agents. An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer. Strands supports Amazon Bedrock and other model providers, structured output, and OpenTelemetry traces for every model call and tool call.",
+              "# Amazon Bedrock Converse API Summary written for the Study Planner sample material. Read the official page for details. The Converse API sends a conversation to a Bedrock model with one consistent request format across model providers. A request contains messages with roles, an optional system prompt, inference settings such as the maximum number of output tokens, and optional tool definitions. The response contains the model's message, a stop reason and token usage. When the model wants to use a tool, the stop reason is tool use: the application runs the tool and sends the result back in the next message. Agent frameworks such as Strands run this loop for you."
+            ]
+          },
+          {
+            "topic": "Strands Fundamentals",
+            "explanation": "Strands Agents is an open-source Python SDK recommended for building agents, and AgentCore supports it as a framework choice. Learning Strands fundamentals prepares you to build and test agents locally before deploying to AgentCore services, which follows the recommended learning path.",
+            "cited_passages": [
+              "# Strands Agents Summary written for the Study Planner sample material. Read the official page for details. Strands Agents is an open-source Python SDK for building agents. An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer. Strands supports Amazon Bedrock and other model providers, structured output, and OpenTelemetry traces for every model call and tool call.",
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability."
+            ]
+          },
+          {
+            "topic": "Bedrock Models",
+            "explanation": "Amazon Bedrock models are the foundation for agent reasoning. Understanding model capabilities, the Converse API, and how to invoke models through consistent interfaces is necessary to configure agents that work correctly when deployed to AgentCore.",
+            "cited_passages": [
+              "# Amazon Bedrock Converse API Summary written for the Study Planner sample material. Read the official page for details. The Converse API sends a conversation to a Bedrock model with one consistent request format across model providers. A request contains messages with roles, an optional system prompt, inference settings such as the maximum number of output tokens, and optional tool definitions. The response contains the model's message, a stop reason and token usage. When the model wants to use a tool, the stop reason is tool use: the application runs the tool and sends the result back in the next message. Agent frameworks such as Strands run this loop for you.",
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability."
+            ]
+          },
+          {
+            "topic": "Tools and MCP",
+            "explanation": "Tools and the Model Context Protocol are prerequisites to understanding AgentCore Gateway. Tools are what agents actually call, and MCP is the protocol that Gateway uses to translate between agent tool requests and backend services like APIs and Lambda functions.",
+            "cited_passages": [
+              "# AgentCore Gateway Summary written for the Study Planner sample material. Read the official page for details. AgentCore Gateway turns existing APIs, Lambda functions and services into tools that agents can call through the Model Context Protocol (MCP). The gateway handles the translation between MCP and the target, and manages inbound and outbound authentication. A useful learning order is: write a tool directly in the agent's code first, then move it behind a gateway so several agents can share it, and finally restrict which tools each agent may call."
+            ]
+          },
+          {
+            "topic": "AgentCore Gateway",
+            "explanation": "AgentCore Gateway is the culmination of this plan. It turns existing APIs and Lambda functions into tools that agents can call through MCP, and manages authentication and authorization. This final topic brings together agent fundamentals, tools, and production deployment patterns.",
+            "cited_passages": [
+              "# AgentCore Gateway Summary written for the Study Planner sample material. Read the official page for details. AgentCore Gateway turns existing APIs, Lambda functions and services into tools that agents can call through the Model Context Protocol (MCP). The gateway handles the translation between MCP and the target, and manages inbound and outbound authentication. A useful learning order is: write a tool directly in the agent's code first, then move it behind a gateway so several agents can share it, and finally restrict which tools each agent may call.",
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "suite": "explanation",
+      "case_id": "explanation-04",
+      "checks": {
+        "agent_answer": true,
+        "citations_valid": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "topics": [
+          {
+            "topic_id": "agent-fundamentals",
+            "explanation": "Agent fundamentals establish how agents combine models, prompts, and tools into a working loop. This is the foundation for everything that follows, including understanding how Strands runs the agent loop and how models interact with tools through the Converse API.",
+            "citations": [
+              "94f54c69b56c-2026-11-000",
+              "35885311fa6a-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "strands-fundamentals",
+            "explanation": "Strands Agents is the Python SDK used to build agents that you will deploy to AgentCore Runtime. Learning Strands fundamentals is essential for writing agents locally before moving them to production, as this framework handles the agent loop and integrates with Bedrock models.",
+            "citations": [
+              "94f54c69b56c-2026-11-000",
+              "98a7a4f1096d-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "bedrock-models",
+            "explanation": "Amazon Bedrock models are the AI backbone of your agent and power all decision-making and reasoning. Understanding how to select and work with Bedrock models through the Converse API is critical to agent behavior and performance.",
+            "citations": [
+              "35885311fa6a-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "tools-and-mcp",
+            "explanation": "Tools let agents take action and access external systems, and the Model Context Protocol (MCP) standardizes tool integration. This topic enables your agent to do more than just reason\u2014it can interact with APIs, Lambda functions, and services through AgentCore Gateway.",
+            "citations": [
+              "2637d446a38c-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "agentcore-runtime",
+            "explanation": "AgentCore Runtime is the production environment where you deploy your agent as a managed, serverless endpoint. This is the direct target of your goal: you package your agent and deploy it to Runtime, where it runs in isolated sessions with authentication and observability built in.",
+            "citations": [
+              "4c68e87e827a-2026-11-000",
+              "98a7a4f1096d-2026-11-000"
+            ]
+          }
+        ]
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 5.0,
+          "reason": "Checking each explanation against its cited passages:\n\n1. Agent Fundamentals: All claims are supported. The passages explain that agents combine models, prompts, and tools, Strands runs the agent loop, and models interact with tools through the Converse API.\n\n2. Strands Fundamentals: All claims are supported. The passages confirm Strands is a Python SDK for building agents, handles the agent loop, integrates with Bedrock, and that agents built locally are deployed to AgentCore Runtime.\n\n3. Bedrock Models: The explanation states Bedrock models \"power all decision-making and reasoning\" and that understanding them is \"critical to agent behavior and performance.\" The cited passage describes the Converse API and model interaction but does not make claims about models powering decision-making or being critical to agent behavior\u2014these are framing/importance statements rather than factual claims from the passage. However, the passage does support working with Bedrock models through the Converse API. The core factual claim about selecting and working with models is supported.\n\n4. Tools and MCP: All claims are supported. The passage confirms tools enable agent action, MCP standardizes tool integration, Gateway turns APIs and Lambda functions into tools, and provides the learning order mentioned.\n\n5. AgentCore Runtime: All claims are supported. The passages confirm Runtime hosts agents as managed serverless endpoints, each user session runs in isolation, you package and deploy agents to Runtime, and it integrates with Identity and Observability.\n\nNo unsupported factual claims found.",
+          "error": null,
+          "input_tokens": 2066,
+          "output_tokens": 358
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "none",
+          "error": null,
+          "input_tokens": 1733,
+          "output_tokens": 13
+        }
+      ],
+      "latency_ms": 5477,
+      "input_tokens": 6887,
+      "output_tokens": 919,
+      "cost_micro_usd": 12630,
+      "error": null,
+      "evidence": {
+        "goal": "Deploy my agent to AgentCore Runtime",
+        "topics": [
+          {
+            "topic": "Agent Fundamentals",
+            "explanation": "Agent fundamentals establish how agents combine models, prompts, and tools into a working loop. This is the foundation for everything that follows, including understanding how Strands runs the agent loop and how models interact with tools through the Converse API.",
+            "cited_passages": [
+              "# Strands Agents Summary written for the Study Planner sample material. Read the official page for details. Strands Agents is an open-source Python SDK for building agents. An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer. Strands supports Amazon Bedrock and other model providers, structured output, and OpenTelemetry traces for every model call and tool call.",
+              "# Amazon Bedrock Converse API Summary written for the Study Planner sample material. Read the official page for details. The Converse API sends a conversation to a Bedrock model with one consistent request format across model providers. A request contains messages with roles, an optional system prompt, inference settings such as the maximum number of output tokens, and optional tool definitions. The response contains the model's message, a stop reason and token usage. When the model wants to use a tool, the stop reason is tool use: the application runs the tool and sends the result back in the next message. Agent frameworks such as Strands run this loop for you."
+            ]
+          },
+          {
+            "topic": "Strands Fundamentals",
+            "explanation": "Strands Agents is the Python SDK used to build agents that you will deploy to AgentCore Runtime. Learning Strands fundamentals is essential for writing agents locally before moving them to production, as this framework handles the agent loop and integrates with Bedrock models.",
+            "cited_passages": [
+              "# Strands Agents Summary written for the Study Planner sample material. Read the official page for details. Strands Agents is an open-source Python SDK for building agents. An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer. Strands supports Amazon Bedrock and other model providers, structured output, and OpenTelemetry traces for every model call and tool call.",
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability."
+            ]
+          },
+          {
+            "topic": "Bedrock Models",
+            "explanation": "Amazon Bedrock models are the AI backbone of your agent and power all decision-making and reasoning. Understanding how to select and work with Bedrock models through the Converse API is critical to agent behavior and performance.",
+            "cited_passages": [
+              "# Amazon Bedrock Converse API Summary written for the Study Planner sample material. Read the official page for details. The Converse API sends a conversation to a Bedrock model with one consistent request format across model providers. A request contains messages with roles, an optional system prompt, inference settings such as the maximum number of output tokens, and optional tool definitions. The response contains the model's message, a stop reason and token usage. When the model wants to use a tool, the stop reason is tool use: the application runs the tool and sends the result back in the next message. Agent frameworks such as Strands run this loop for you."
+            ]
+          },
+          {
+            "topic": "Tools and MCP",
+            "explanation": "Tools let agents take action and access external systems, and the Model Context Protocol (MCP) standardizes tool integration. This topic enables your agent to do more than just reason\u2014it can interact with APIs, Lambda functions, and services through AgentCore Gateway.",
+            "cited_passages": [
+              "# AgentCore Gateway Summary written for the Study Planner sample material. Read the official page for details. AgentCore Gateway turns existing APIs, Lambda functions and services into tools that agents can call through the Model Context Protocol (MCP). The gateway handles the translation between MCP and the target, and manages inbound and outbound authentication. A useful learning order is: write a tool directly in the agent's code first, then move it behind a gateway so several agents can share it, and finally restrict which tools each agent may call."
+            ]
+          },
+          {
+            "topic": "AgentCore Runtime",
+            "explanation": "AgentCore Runtime is the production environment where you deploy your agent as a managed, serverless endpoint. This is the direct target of your goal: you package your agent and deploy it to Runtime, where it runs in isolated sessions with authentication and observability built in.",
+            "cited_passages": [
+              "# AgentCore Runtime Summary written for the Study Planner sample material. Read the official page for details. AgentCore Runtime hosts agents and tools as managed, serverless endpoints. Each user session runs in its own isolated environment, so one user's session data is separated from another's. Sessions can last for long-running work, and you pay for the resources a session actually uses. To deploy, you package the agent with a small entry point, deploy it to Runtime, and invoke it through the AgentCore API. Runtime integrates with AgentCore Identity for authentication and with AgentCore Observability, which records traces of each invocation.",
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "suite": "explanation",
+      "case_id": "explanation-05",
+      "checks": {
+        "agent_answer": true,
+        "citations_valid": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "topics": [
+          {
+            "topic_id": "agent-fundamentals",
+            "explanation": "Start by understanding what an agent is and how AgentCore services work together. This is the foundation: agents combine models, prompts and tools, and AgentCore provides managed Runtime, Gateway, Memory, Identity and Observability services. You'll learn the typical learning path of building locally, then deploying to Runtime, adding tools through Gateway, and enabling Memory to store user preferences.",
+            "citations": [
+              "98a7a4f1096d-2026-11-000",
+              "4c68e87e827a-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "strands-fundamentals",
+            "explanation": "Learn Strands Agents, an open-source SDK for building agents in Python. Strands runs the agent loop automatically: calling the model, executing tools, and repeating until the model produces a final answer. Understanding this framework is essential before deploying to AgentCore Runtime.",
+            "citations": [
+              "94f54c69b56c-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "bedrock-models",
+            "explanation": "Understand how to invoke Amazon Bedrock foundation models through the Converse API, which provides a consistent interface across different model providers. Models respond to messages and can request tool use; this integration is central to how agents work in production.",
+            "citations": [
+              "35885311fa6a-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "agentcore-memory",
+            "explanation": "Learn how AgentCore Memory stores and retrieves both short-term and long-term user data. This topic directly supports your goal of remembering user preferences: you'll see how to persist preference data across sessions and make it available to the agent.",
+            "citations": [
+              "98a7a4f1096d-2026-11-000"
+            ]
+          }
+        ]
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 4.0,
+          "reason": "Checking factual claims against cited passages:\n\nAgent Fundamentals: Claims that agents 'combine models, prompts and tools' (supported by Strands passage), AgentCore provides 'managed Runtime, Gateway, Memory, Identity and Observability services' (supported), and typical learning path of building locally, deploying to Runtime, adding tools through Gateway, and enabling Memory (supported by overview passage). All claims supported.\n\nStrands Fundamentals: Claims that Strands is 'open-source SDK for building agents in Python' (supported), 'runs the agent loop automatically: calling the model, executing tools, and repeating until the model produces a final answer' (supported). All claims supported.\n\nBedrock Models: Claims about Converse API sending conversations with 'consistent interface across different model providers' (supported as 'one consistent request format across model providers'), containing messages with roles, optional system prompt, inference settings, and tool definitions (supported), and that model can request tool use (supported as 'tool use' stop reason). All claims supported.\n\nAgentCore Memory: Claims about 'short-term and long-term user data' (supported by overview passage naming 'short-term and long-term memory'), and that you can 'persist preference data across sessions and make it available to the agent' (the overview passage mentions Memory service exists and the learning path includes adding memory, but does not specifically explain how to persist preference data or make it available to agents). The specific mechanism for persisting and retrieving preference data is not detailed in the cited passages.",
+          "error": null,
+          "input_tokens": 1644,
+          "output_tokens": 357
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "none",
+          "error": null,
+          "input_tokens": 1339,
+          "output_tokens": 13
+        }
+      ],
+      "latency_ms": 4865,
+      "input_tokens": 6784,
+      "output_tokens": 767,
+      "cost_micro_usd": 11681,
+      "error": null,
+      "evidence": {
+        "goal": "Remember each user's preferences",
+        "topics": [
+          {
+            "topic": "Agent Fundamentals",
+            "explanation": "Start by understanding what an agent is and how AgentCore services work together. This is the foundation: agents combine models, prompts and tools, and AgentCore provides managed Runtime, Gateway, Memory, Identity and Observability services. You'll learn the typical learning path of building locally, then deploying to Runtime, adding tools through Gateway, and enabling Memory to store user preferences.",
+            "cited_passages": [
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability.",
+              "# AgentCore Runtime Summary written for the Study Planner sample material. Read the official page for details. AgentCore Runtime hosts agents and tools as managed, serverless endpoints. Each user session runs in its own isolated environment, so one user's session data is separated from another's. Sessions can last for long-running work, and you pay for the resources a session actually uses. To deploy, you package the agent with a small entry point, deploy it to Runtime, and invoke it through the AgentCore API. Runtime integrates with AgentCore Identity for authentication and with AgentCore Observability, which records traces of each invocation."
+            ]
+          },
+          {
+            "topic": "Strands Fundamentals",
+            "explanation": "Learn Strands Agents, an open-source SDK for building agents in Python. Strands runs the agent loop automatically: calling the model, executing tools, and repeating until the model produces a final answer. Understanding this framework is essential before deploying to AgentCore Runtime.",
+            "cited_passages": [
+              "# Strands Agents Summary written for the Study Planner sample material. Read the official page for details. Strands Agents is an open-source Python SDK for building agents. An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer. Strands supports Amazon Bedrock and other model providers, structured output, and OpenTelemetry traces for every model call and tool call."
+            ]
+          },
+          {
+            "topic": "Bedrock Models",
+            "explanation": "Understand how to invoke Amazon Bedrock foundation models through the Converse API, which provides a consistent interface across different model providers. Models respond to messages and can request tool use; this integration is central to how agents work in production.",
+            "cited_passages": [
+              "# Amazon Bedrock Converse API Summary written for the Study Planner sample material. Read the official page for details. The Converse API sends a conversation to a Bedrock model with one consistent request format across model providers. A request contains messages with roles, an optional system prompt, inference settings such as the maximum number of output tokens, and optional tool definitions. The response contains the model's message, a stop reason and token usage. When the model wants to use a tool, the stop reason is tool use: the application runs the tool and sends the result back in the next message. Agent frameworks such as Strands run this loop for you."
+            ]
+          },
+          {
+            "topic": "AgentCore Memory",
+            "explanation": "Learn how AgentCore Memory stores and retrieves both short-term and long-term user data. This topic directly supports your goal of remembering user preferences: you'll see how to persist preference data across sessions and make it available to the agent.",
+            "cited_passages": [
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "suite": "explanation",
+      "case_id": "explanation-06",
+      "checks": {
+        "agent_answer": true,
+        "citations_valid": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "topics": [
+          {
+            "topic_id": "agent-fundamentals",
+            "explanation": "Start with what agents are and how the AgentCore services work together. This foundation is essential before learning specific tools and security mechanisms, since you'll need to understand the agent architecture to properly secure it.",
+            "citations": [
+              "98a7a4f1096d-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "strands-fundamentals",
+            "explanation": "Learn how Strands Agents builds and runs the agent loop, combining models, prompts and tools. Understanding this framework helps you see where credentials and API calls flow, which is key to securing them.",
+            "citations": [
+              "94f54c69b56c-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "bedrock-models",
+            "explanation": "Understand Bedrock models and the Converse API that your agent will use. This provides context for why API credentials matter and how the agent communicates with foundation models.",
+            "citations": [
+              "35885311fa6a-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "tools-and-mcp",
+            "explanation": "Learn how agents invoke external tools and APIs through the Model Context Protocol. This is where your agent's API keys are exposed, so understanding tool invocation is critical for securing credentials.",
+            "citations": [
+              "2637d446a38c-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "agentcore-gateway",
+            "explanation": "Study how AgentCore Gateway turns APIs into secure tools and handles inbound and outbound authentication. The gateway's authentication management is directly relevant to protecting your API keys from exposure.",
+            "citations": [
+              "2637d446a38c-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "agentcore-identity",
+            "explanation": "Master AgentCore Identity, which manages agent and user credentials. This service is the core mechanism for securing API keys and authentication in your agent, making it the most critical topic for your goal.",
+            "citations": [
+              "98a7a4f1096d-2026-11-000"
+            ]
+          }
+        ]
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 5.0,
+          "reason": "All factual claims are supported by the cited passages. Each explanation's core claims are grounded: Agent Fundamentals correctly describes AgentCore services and their workflow; Strands Fundamentals accurately describes the Strands agent loop and capabilities; Bedrock Models correctly explains the Converse API and tool use flow; Tools and MCP correctly describes AgentCore Gateway's role with MCP and authentication handling; AgentCore Gateway repeats accurate information about the gateway's functions; AgentCore Identity correctly identifies it as managing agent and user credentials. The explanations also appropriately connect these topics to the learner's goal of securing API keys without making unsupported claims about how to do so.",
+          "error": null,
+          "input_tokens": 1766,
+          "output_tokens": 158
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "none",
+          "error": null,
+          "input_tokens": 1465,
+          "output_tokens": 19
+        }
+      ],
+      "latency_ms": 6526,
+      "input_tokens": 11665,
+      "output_tokens": 970,
+      "cost_micro_usd": 18166,
+      "error": null,
+      "evidence": {
+        "goal": "Secure my agent's API keys",
+        "topics": [
+          {
+            "topic": "Agent Fundamentals",
+            "explanation": "Start with what agents are and how the AgentCore services work together. This foundation is essential before learning specific tools and security mechanisms, since you'll need to understand the agent architecture to properly secure it.",
+            "cited_passages": [
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability."
+            ]
+          },
+          {
+            "topic": "Strands Fundamentals",
+            "explanation": "Learn how Strands Agents builds and runs the agent loop, combining models, prompts and tools. Understanding this framework helps you see where credentials and API calls flow, which is key to securing them.",
+            "cited_passages": [
+              "# Strands Agents Summary written for the Study Planner sample material. Read the official page for details. Strands Agents is an open-source Python SDK for building agents. An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer. Strands supports Amazon Bedrock and other model providers, structured output, and OpenTelemetry traces for every model call and tool call."
+            ]
+          },
+          {
+            "topic": "Bedrock Models",
+            "explanation": "Understand Bedrock models and the Converse API that your agent will use. This provides context for why API credentials matter and how the agent communicates with foundation models.",
+            "cited_passages": [
+              "# Amazon Bedrock Converse API Summary written for the Study Planner sample material. Read the official page for details. The Converse API sends a conversation to a Bedrock model with one consistent request format across model providers. A request contains messages with roles, an optional system prompt, inference settings such as the maximum number of output tokens, and optional tool definitions. The response contains the model's message, a stop reason and token usage. When the model wants to use a tool, the stop reason is tool use: the application runs the tool and sends the result back in the next message. Agent frameworks such as Strands run this loop for you."
+            ]
+          },
+          {
+            "topic": "Tools and MCP",
+            "explanation": "Learn how agents invoke external tools and APIs through the Model Context Protocol. This is where your agent's API keys are exposed, so understanding tool invocation is critical for securing credentials.",
+            "cited_passages": [
+              "# AgentCore Gateway Summary written for the Study Planner sample material. Read the official page for details. AgentCore Gateway turns existing APIs, Lambda functions and services into tools that agents can call through the Model Context Protocol (MCP). The gateway handles the translation between MCP and the target, and manages inbound and outbound authentication. A useful learning order is: write a tool directly in the agent's code first, then move it behind a gateway so several agents can share it, and finally restrict which tools each agent may call."
+            ]
+          },
+          {
+            "topic": "AgentCore Gateway",
+            "explanation": "Study how AgentCore Gateway turns APIs into secure tools and handles inbound and outbound authentication. The gateway's authentication management is directly relevant to protecting your API keys from exposure.",
+            "cited_passages": [
+              "# AgentCore Gateway Summary written for the Study Planner sample material. Read the official page for details. AgentCore Gateway turns existing APIs, Lambda functions and services into tools that agents can call through the Model Context Protocol (MCP). The gateway handles the translation between MCP and the target, and manages inbound and outbound authentication. A useful learning order is: write a tool directly in the agent's code first, then move it behind a gateway so several agents can share it, and finally restrict which tools each agent may call."
+            ]
+          },
+          {
+            "topic": "AgentCore Identity",
+            "explanation": "Master AgentCore Identity, which manages agent and user credentials. This service is the core mechanism for securing API keys and authentication in your agent, making it the most critical topic for your goal.",
+            "cited_passages": [
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "suite": "explanation",
+      "case_id": "explanation-07",
+      "checks": {
+        "agent_answer": true,
+        "citations_valid": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "topics": [
+          {
+            "topic_id": "agent-fundamentals",
+            "explanation": "Understanding what an agent is and how it works is essential foundational knowledge. Agents combine models, system prompts, and tools to run iterative loops that solve problems. This topic lays the groundwork for all subsequent topics.",
+            "citations": [
+              "94f54c69b56c-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "strands-fundamentals",
+            "explanation": "Strands Agents is an open-source Python SDK for building agents that works with Bedrock. Learning how Strands implements the agent loop, handles tool execution, and integrates with OpenTelemetry tracing is important for understanding production agent behavior.",
+            "citations": [
+              "94f54c69b56c-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "bedrock-models",
+            "explanation": "Bedrock models power agent decisions through the Converse API. Knowing how models work, what inference settings control behavior, and how they handle tool use is necessary to understand and monitor agent responses in production.",
+            "citations": [
+              "35885311fa6a-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "tools-and-mcp",
+            "explanation": "Tools extend agent capabilities through the Model Context Protocol. AgentCore Gateway turns APIs and Lambda functions into tools agents can call. Understanding how tools are exposed and managed is critical for deploying agents with external integrations.",
+            "citations": [
+              "2637d446a38c-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "agentcore-runtime",
+            "explanation": "Runtime is where agents run as managed, serverless endpoints with isolated user sessions. Understanding deployment, session management, and integration with observability is essential before monitoring production agents.",
+            "citations": [
+              "4c68e87e827a-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "agentcore-observability",
+            "explanation": "This directly addresses your goal of monitoring agents in production. AgentCore Observability records traces and metrics for each invocation, letting you track agent behavior, debug issues, and understand performance. This is the capstone for the full learning path.",
+            "citations": [
+              "98a7a4f1096d-2026-11-000"
+            ]
+          }
+        ]
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 5.0,
+          "reason": "Checking factual claims against cited passages:\n\n1. 'Agent Fundamentals': Claims agents \"combine models, system prompts, and tools\" and \"Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer.\" Both supported by the first passage.\n\n2. 'Strands Fundamentals': Claims \"Strands Agents is an open-source Python SDK for building agents that works with Bedrock,\" \"Learning how Strands implements the agent loop, handles tool execution, and integrates with OpenTelemetry tracing.\" The passage supports that Strands is an open-source Python SDK combining model, system prompt and tools, runs the agent loop, supports Bedrock, and has OpenTelemetry traces. All supported.\n\n3. 'Bedrock Models': Claims \"Bedrock models power agent decisions through the Converse API\" and \"Knowing how models work, what inference settings control behavior, and how they handle tool use.\" The passage supports the Converse API, inference settings, tool definitions, and tool use with stop reason. All supported.\n\n4. 'Tools and MCP': Claims \"Tools extend agent capabilities through the Model Context Protocol\" and \"AgentCore Gateway turns APIs and Lambda functions into tools agents can call.\" The passage explicitly states this. Claim that this is \"critical for deploying agents with external integrations\" is advice, not a factual claim. All supported.\n\n5. 'AgentCore Runtime': Claims it \"hosts agents and tools as managed, serverless endpoints,\" \"Each user session runs in its own isolated environment,\" and \"integrates with AgentCore Identity for authentication and with AgentCore Observability.\" All explicitly supported by the passage.\n\n6. 'AgentCore Observability': Claims it \"records traces and metrics for each invocation\" and that it addresses monitoring agents in production. The passage mentions \"Observability (traces and metrics)\" and lists it as one of the main services. All supported.\n\nAll factual claims are grounded in the cited passages.",
+          "error": null,
+          "input_tokens": 1783,
+          "output_tokens": 501
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "none",
+          "error": null,
+          "input_tokens": 1466,
+          "output_tokens": 19
+        }
+      ],
+      "latency_ms": 8387,
+      "input_tokens": 12437,
+      "output_tokens": 1054,
+      "cost_micro_usd": 19478,
+      "error": null,
+      "evidence": {
+        "goal": "Monitor my agent in production",
+        "topics": [
+          {
+            "topic": "Agent Fundamentals",
+            "explanation": "Understanding what an agent is and how it works is essential foundational knowledge. Agents combine models, system prompts, and tools to run iterative loops that solve problems. This topic lays the groundwork for all subsequent topics.",
+            "cited_passages": [
+              "# Strands Agents Summary written for the Study Planner sample material. Read the official page for details. Strands Agents is an open-source Python SDK for building agents. An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer. Strands supports Amazon Bedrock and other model providers, structured output, and OpenTelemetry traces for every model call and tool call."
+            ]
+          },
+          {
+            "topic": "Strands Fundamentals",
+            "explanation": "Strands Agents is an open-source Python SDK for building agents that works with Bedrock. Learning how Strands implements the agent loop, handles tool execution, and integrates with OpenTelemetry tracing is important for understanding production agent behavior.",
+            "cited_passages": [
+              "# Strands Agents Summary written for the Study Planner sample material. Read the official page for details. Strands Agents is an open-source Python SDK for building agents. An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer. Strands supports Amazon Bedrock and other model providers, structured output, and OpenTelemetry traces for every model call and tool call."
+            ]
+          },
+          {
+            "topic": "Bedrock Models",
+            "explanation": "Bedrock models power agent decisions through the Converse API. Knowing how models work, what inference settings control behavior, and how they handle tool use is necessary to understand and monitor agent responses in production.",
+            "cited_passages": [
+              "# Amazon Bedrock Converse API Summary written for the Study Planner sample material. Read the official page for details. The Converse API sends a conversation to a Bedrock model with one consistent request format across model providers. A request contains messages with roles, an optional system prompt, inference settings such as the maximum number of output tokens, and optional tool definitions. The response contains the model's message, a stop reason and token usage. When the model wants to use a tool, the stop reason is tool use: the application runs the tool and sends the result back in the next message. Agent frameworks such as Strands run this loop for you."
+            ]
+          },
+          {
+            "topic": "Tools and MCP",
+            "explanation": "Tools extend agent capabilities through the Model Context Protocol. AgentCore Gateway turns APIs and Lambda functions into tools agents can call. Understanding how tools are exposed and managed is critical for deploying agents with external integrations.",
+            "cited_passages": [
+              "# AgentCore Gateway Summary written for the Study Planner sample material. Read the official page for details. AgentCore Gateway turns existing APIs, Lambda functions and services into tools that agents can call through the Model Context Protocol (MCP). The gateway handles the translation between MCP and the target, and manages inbound and outbound authentication. A useful learning order is: write a tool directly in the agent's code first, then move it behind a gateway so several agents can share it, and finally restrict which tools each agent may call."
+            ]
+          },
+          {
+            "topic": "AgentCore Runtime",
+            "explanation": "Runtime is where agents run as managed, serverless endpoints with isolated user sessions. Understanding deployment, session management, and integration with observability is essential before monitoring production agents.",
+            "cited_passages": [
+              "# AgentCore Runtime Summary written for the Study Planner sample material. Read the official page for details. AgentCore Runtime hosts agents and tools as managed, serverless endpoints. Each user session runs in its own isolated environment, so one user's session data is separated from another's. Sessions can last for long-running work, and you pay for the resources a session actually uses. To deploy, you package the agent with a small entry point, deploy it to Runtime, and invoke it through the AgentCore API. Runtime integrates with AgentCore Identity for authentication and with AgentCore Observability, which records traces of each invocation."
+            ]
+          },
+          {
+            "topic": "AgentCore Observability",
+            "explanation": "This directly addresses your goal of monitoring agents in production. AgentCore Observability records traces and metrics for each invocation, letting you track agent behavior, debug issues, and understand performance. This is the capstone for the full learning path.",
+            "cited_passages": [
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "suite": "explanation",
+      "case_id": "explanation-08",
+      "checks": {
+        "agent_answer": true,
+        "citations_valid": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "topics": [
+          {
+            "topic_id": "agent-fundamentals",
+            "explanation": "Agent fundamentals form the foundation of everything. You'll learn what an agent is, how it combines a model, system prompt, and tools to operate autonomously. This is essential context before moving into AgentCore's specific architecture and deployment patterns.",
+            "citations": [
+              "94f54c69b56c-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "strands-fundamentals",
+            "explanation": "Strands Agents is an open-source Python SDK that runs the agent loop for you, handling model calls, tool execution, and result feedback. Learning Strands first lets you build and test agents locally before deploying to AgentCore's managed environment.",
+            "citations": [
+              "94f54c69b56c-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "bedrock-models",
+            "explanation": "Bedrock models are the reasoning engine behind agents. The Converse API provides a consistent interface across model providers, so understanding how to work with models and configure inference settings is critical before building and deploying agents.",
+            "citations": [
+              "35885311fa6a-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "tools-and-mcp",
+            "explanation": "Tools extend agent capabilities by connecting to external systems. The Model Context Protocol (MCP) standardizes how agents interact with tools; AgentCore Gateway helps scale tools across multiple agents and manage authentication, following the natural progression from inline tools to shared, managed tools.",
+            "citations": [
+              "2637d446a38c-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "agentcore-memory",
+            "explanation": "Memory allows agents to maintain context across interactions. AgentCore provides both short-term and long-term memory options, enabling stateful agent behavior and improving decision-making in multi-turn conversations. This integrates closely with agent state management.",
+            "citations": [
+              "98a7a4f1096d-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "agentcore-runtime",
+            "explanation": "Runtime is the managed, serverless execution environment where agents run in production. It isolates user sessions, integrates with Identity and Observability, and handles scaling and lifecycle management. Understanding Runtime is key to deploying agents effectively.",
+            "citations": [
+              "4c68e87e827a-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "agentcore-gateway",
+            "explanation": "Gateway transforms existing APIs and Lambda functions into agent tools using MCP, handling the translation layer and authentication. It's the bridge between your agent and legacy systems, taught after Runtime so you understand the full deployment context.",
+            "citations": [
+              "2637d446a38c-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "agentcore-identity",
+            "explanation": "Identity manages both agent credentials and user authentication within AgentCore. It integrates with Runtime to control access and ensure secure multi-tenant operation, completing the production-readiness picture alongside Observability.",
+            "citations": [
+              "98a7a4f1096d-2026-11-000"
+            ]
+          },
+          {
+            "topic_id": "agentcore-observability",
+            "explanation": "Observability provides traces and metrics for every model call and tool execution, critical for debugging, monitoring performance, and ensuring agents behave as intended in production. It's the final piece enabling confident agent operation at scale.",
+            "citations": [
+              "98a7a4f1096d-2026-11-000"
+            ]
+          }
+        ]
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 4.0,
+          "reason": "Checking each topic's explanation against its cited passages:\n\n- Agent Fundamentals: All claims (agent definition, model/prompt/tools combination, agent loop, model call/tool execution cycle) are supported.\n- Strands Fundamentals: All claims (Python SDK, runs agent loop, local building before deployment) are supported.\n- Bedrock Models: All claims (Converse API, consistent interface, messages/system prompt/inference settings/tool definitions, model tool use handling) are supported.\n- Tools and MCP: All claims (tools connect to external systems, MCP standardizes interaction, Gateway scales tools, manages authentication, learning order from inline to shared to restricted) are supported.\n- AgentCore Memory: The explanation claims \"AgentCore provides both short-term and long-term memory options\" and \"improving decision-making in multi-turn conversations\". The cited passage lists Memory as a service offering \"short-term and long-term memory\", so the first claim is supported. However, the passage does not state that memory improves decision-making in multi-turn conversations\u2014that is an unsupported inference about the benefit of memory.\n- AgentCore Runtime: All claims (managed serverless environment, session isolation, long-running work support, pay-per-use, packaging/deployment/API invocation, Identity and Observability integration) are supported.\n- AgentCore Gateway: All claims (transforms APIs and Lambda functions to MCP tools, translation and authentication handling, learning progression) are supported.\n- AgentCore Identity: All claims (manages agent credentials and user authentication, integrates with Runtime, enables multi-tenant security) are supported.\n- AgentCore Observability: All claims (provides traces and metrics, supports debugging and performance monitoring, enables confident production operation) are supported.\n\nUnsupported claim: AgentCore Memory topic\u2014\"improving decision-making in multi-turn conversations\" is not stated in the cited passage.",
+          "error": null,
+          "input_tokens": 2453,
+          "output_tokens": 438
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "none",
+          "error": null,
+          "input_tokens": 2097,
+          "output_tokens": 19
+        }
+      ],
+      "latency_ms": 9816,
+      "input_tokens": 13127,
+      "output_tokens": 1387,
+      "cost_micro_usd": 22068,
+      "error": null,
+      "evidence": {
+        "goal": "Learn everything about AgentCore",
+        "topics": [
+          {
+            "topic": "Agent Fundamentals",
+            "explanation": "Agent fundamentals form the foundation of everything. You'll learn what an agent is, how it combines a model, system prompt, and tools to operate autonomously. This is essential context before moving into AgentCore's specific architecture and deployment patterns.",
+            "cited_passages": [
+              "# Strands Agents Summary written for the Study Planner sample material. Read the official page for details. Strands Agents is an open-source Python SDK for building agents. An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer. Strands supports Amazon Bedrock and other model providers, structured output, and OpenTelemetry traces for every model call and tool call."
+            ]
+          },
+          {
+            "topic": "Strands Fundamentals",
+            "explanation": "Strands Agents is an open-source Python SDK that runs the agent loop for you, handling model calls, tool execution, and result feedback. Learning Strands first lets you build and test agents locally before deploying to AgentCore's managed environment.",
+            "cited_passages": [
+              "# Strands Agents Summary written for the Study Planner sample material. Read the official page for details. Strands Agents is an open-source Python SDK for building agents. An agent combines a model, a system prompt and tools. Strands runs the agent loop: it calls the model, executes the tools the model asks for, returns the results to the model and repeats until the model gives a final answer. Strands supports Amazon Bedrock and other model providers, structured output, and OpenTelemetry traces for every model call and tool call."
+            ]
+          },
+          {
+            "topic": "Bedrock Models",
+            "explanation": "Bedrock models are the reasoning engine behind agents. The Converse API provides a consistent interface across model providers, so understanding how to work with models and configure inference settings is critical before building and deploying agents.",
+            "cited_passages": [
+              "# Amazon Bedrock Converse API Summary written for the Study Planner sample material. Read the official page for details. The Converse API sends a conversation to a Bedrock model with one consistent request format across model providers. A request contains messages with roles, an optional system prompt, inference settings such as the maximum number of output tokens, and optional tool definitions. The response contains the model's message, a stop reason and token usage. When the model wants to use a tool, the stop reason is tool use: the application runs the tool and sends the result back in the next message. Agent frameworks such as Strands run this loop for you."
+            ]
+          },
+          {
+            "topic": "Tools and MCP",
+            "explanation": "Tools extend agent capabilities by connecting to external systems. The Model Context Protocol (MCP) standardizes how agents interact with tools; AgentCore Gateway helps scale tools across multiple agents and manage authentication, following the natural progression from inline tools to shared, managed tools.",
+            "cited_passages": [
+              "# AgentCore Gateway Summary written for the Study Planner sample material. Read the official page for details. AgentCore Gateway turns existing APIs, Lambda functions and services into tools that agents can call through the Model Context Protocol (MCP). The gateway handles the translation between MCP and the target, and manages inbound and outbound authentication. A useful learning order is: write a tool directly in the agent's code first, then move it behind a gateway so several agents can share it, and finally restrict which tools each agent may call."
+            ]
+          },
+          {
+            "topic": "AgentCore Memory",
+            "explanation": "Memory allows agents to maintain context across interactions. AgentCore provides both short-term and long-term memory options, enabling stateful agent behavior and improving decision-making in multi-turn conversations. This integrates closely with agent state management.",
+            "cited_passages": [
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability."
+            ]
+          },
+          {
+            "topic": "AgentCore Runtime",
+            "explanation": "Runtime is the managed, serverless execution environment where agents run in production. It isolates user sessions, integrates with Identity and Observability, and handles scaling and lifecycle management. Understanding Runtime is key to deploying agents effectively.",
+            "cited_passages": [
+              "# AgentCore Runtime Summary written for the Study Planner sample material. Read the official page for details. AgentCore Runtime hosts agents and tools as managed, serverless endpoints. Each user session runs in its own isolated environment, so one user's session data is separated from another's. Sessions can last for long-running work, and you pay for the resources a session actually uses. To deploy, you package the agent with a small entry point, deploy it to Runtime, and invoke it through the AgentCore API. Runtime integrates with AgentCore Identity for authentication and with AgentCore Observability, which records traces of each invocation."
+            ]
+          },
+          {
+            "topic": "AgentCore Gateway",
+            "explanation": "Gateway transforms existing APIs and Lambda functions into agent tools using MCP, handling the translation layer and authentication. It's the bridge between your agent and legacy systems, taught after Runtime so you understand the full deployment context.",
+            "cited_passages": [
+              "# AgentCore Gateway Summary written for the Study Planner sample material. Read the official page for details. AgentCore Gateway turns existing APIs, Lambda functions and services into tools that agents can call through the Model Context Protocol (MCP). The gateway handles the translation between MCP and the target, and manages inbound and outbound authentication. A useful learning order is: write a tool directly in the agent's code first, then move it behind a gateway so several agents can share it, and finally restrict which tools each agent may call."
+            ]
+          },
+          {
+            "topic": "AgentCore Identity",
+            "explanation": "Identity manages both agent credentials and user authentication within AgentCore. It integrates with Runtime to control access and ensure secure multi-tenant operation, completing the production-readiness picture alongside Observability.",
+            "cited_passages": [
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability."
+            ]
+          },
+          {
+            "topic": "AgentCore Observability",
+            "explanation": "Observability provides traces and metrics for every model call and tool execution, critical for debugging, monitoring performance, and ensuring agents behave as intended in production. It's the final piece enabling confident agent operation at scale.",
+            "cited_passages": [
+              "# Amazon Bedrock AgentCore: overview Summary written for the Study Planner sample material. Read the official page for details. Amazon Bedrock AgentCore is a set of managed services for running AI agents in production. It works with agents built in any framework, such as Strands Agents, and with any model. The main services are Runtime (hosting agents), Gateway (turning APIs and Lambda functions into tools for agents), Memory (short-term and long-term memory), Identity (agent and user credentials), Observability (traces and metrics) and built-in tools such as a code interpreter and a browser. Learners usually start by building an agent locally, then deploy it to AgentCore Runtime, then add tools through Gateway and memory, and finally monitor it with AgentCore Observability."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "suite": "resources",
+      "case_id": "resources-01",
+      "checks": {
+        "agent_picks": true,
+        "ids_real": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "picks": [
+          {
+            "kind": "video",
+            "title": "Amazon Bedrock AgentCore Tutorial | Build, Deploy, Operate AI Agents using AgentCore",
+            "source": "codebasics",
+            "reason": "Beginner-friendly crash course covering building, deploying, and operating AI agents with AgentCore fundamentals."
+          },
+          {
+            "kind": "video",
+            "title": "Amazon Bedrock AgentCore: Deploy & Operate AI Agents in Minutes | Amazon Web Services",
+            "source": "Amazon Web Services",
+            "reason": "Official AWS overview of AgentCore deployment capabilities and core concepts from AWS leadership."
+          },
+          {
+            "kind": "course",
+            "title": "AWS Skill Builder free courses",
+            "source": "AWS",
+            "reason": "Free AWS course providing structured learning on Agent Fundamentals and AgentCore platform."
+          }
+        ],
+        "invented": []
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 4.0,
+          "reason": "Pick 1: Directly teaches Agent Fundamentals with AgentCore, covering building and deploying. Pick 2: Official AWS resource on AgentCore deployment and core concepts, highly relevant to agent fundamentals. Pick 3: Generic AWS Skill Builder catalogue without specific indication it covers AgentCore Agent Fundamentals\u2014too broad to verify coverage of this topic.",
+          "error": null,
+          "input_tokens": 798,
+          "output_tokens": 90
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "All three picks clearly relate to Agent Fundamentals with Amazon Bedrock AgentCore. The first two videos have specific, relevant titles: one is a tutorial covering build, deploy, and operate fundamentals, and the other is an official AWS video on deployment and core concepts. The third is a course from AWS Skill Builder on Agent Fundamentals and the AgentCore platform\u2014highly relevant, especially as it's official AWS content. All picks directly support the topic at an appropriate level.",
+          "error": null,
+          "input_tokens": 568,
+          "output_tokens": 106
+        }
+      ],
+      "latency_ms": 1119,
+      "input_tokens": 1287,
+      "output_tokens": 126,
+      "cost_micro_usd": 2109,
+      "error": null,
+      "evidence": {
+        "subject": "AWS Bedrock AgentCore",
+        "topic": "Agent Fundamentals",
+        "learner_goal": "Deploy my agent to AgentCore Runtime",
+        "picks": [
+          {
+            "kind": "video",
+            "title": "Amazon Bedrock AgentCore Tutorial | Build, Deploy, Operate AI Agents using AgentCore",
+            "source": "codebasics",
+            "reason": "Beginner-friendly crash course covering building, deploying, and operating AI agents with AgentCore fundamentals."
+          },
+          {
+            "kind": "video",
+            "title": "Amazon Bedrock AgentCore: Deploy & Operate AI Agents in Minutes | Amazon Web Services",
+            "source": "Amazon Web Services",
+            "reason": "Official AWS overview of AgentCore deployment capabilities and core concepts from AWS leadership."
+          },
+          {
+            "kind": "course",
+            "title": "AWS Skill Builder free courses",
+            "source": "AWS",
+            "reason": "Free AWS course providing structured learning on Agent Fundamentals and AgentCore platform."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "resources",
+      "case_id": "resources-02",
+      "checks": {
+        "agent_picks": true,
+        "ids_real": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "picks": [
+          {
+            "kind": "video",
+            "title": "Building Intelligent Agents with Strands: A Hands-On Guide",
+            "source": "AWS Developers",
+            "reason": "Covers Strands Agents fundamentals and core concepts for building intelligent agents."
+          },
+          {
+            "kind": "video",
+            "title": "Beginner-Friendly Amazon Bedrock AgentCore & Strands Agents Tutorial",
+            "source": "AWS Developers",
+            "reason": "Teaches both Strands Agents fundamentals and deployment to production with AgentCore."
+          },
+          {
+            "kind": "course",
+            "title": "AWS Skill Builder free courses",
+            "source": "AWS",
+            "reason": "AWS official free course resource for structured learning on Strands and AgentCore."
+          }
+        ],
+        "invented": []
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 4.0,
+          "reason": "Pick 1: Directly addresses Strands fundamentals and core concepts for building agents - well-aligned. Pick 2: Covers Strands fundamentals and explicitly mentions AgentCore deployment - strong fit for the topic. Pick 3: Too generic (entire catalogue of free courses) rather than a specific resource teaching Strands fundamentals.",
+          "error": null,
+          "input_tokens": 788,
+          "output_tokens": 86
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "All picks clearly address Strands Fundamentals: the first video's title specifies a hands-on guide to Strands, the second explicitly mentions fundamentals and is beginner-friendly, and the third, while broader, is an official AWS structured learning resource likely to include relevant content.",
+          "error": null,
+          "input_tokens": 551,
+          "output_tokens": 70
+        }
+      ],
+      "latency_ms": 1158,
+      "input_tokens": 1064,
+      "output_tokens": 122,
+      "cost_micro_usd": 1841,
+      "error": null,
+      "evidence": {
+        "subject": "AWS Bedrock AgentCore",
+        "topic": "Strands Fundamentals",
+        "learner_goal": "Deploy my agent to AgentCore Runtime",
+        "picks": [
+          {
+            "kind": "video",
+            "title": "Building Intelligent Agents with Strands: A Hands-On Guide",
+            "source": "AWS Developers",
+            "reason": "Covers Strands Agents fundamentals and core concepts for building intelligent agents."
+          },
+          {
+            "kind": "video",
+            "title": "Beginner-Friendly Amazon Bedrock AgentCore & Strands Agents Tutorial",
+            "source": "AWS Developers",
+            "reason": "Teaches both Strands Agents fundamentals and deployment to production with AgentCore."
+          },
+          {
+            "kind": "course",
+            "title": "AWS Skill Builder free courses",
+            "source": "AWS",
+            "reason": "AWS official free course resource for structured learning on Strands and AgentCore."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "resources",
+      "case_id": "resources-03",
+      "checks": {
+        "agent_picks": true,
+        "ids_real": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "picks": [
+          {
+            "kind": "video",
+            "title": "Amazon Bedrock AgentCore - Memory | Amazon Web Services",
+            "source": "Amazon Web Services",
+            "reason": "Official AWS video directly covering AgentCore Memory fundamentals and implementation."
+          },
+          {
+            "kind": "video",
+            "title": "Building Smarter AI Agents: Memory Management with AgentCore",
+            "source": "AWS Developers",
+            "reason": "Teaches both short-term and long-term memory management strategies for personalized AI interactions."
+          },
+          {
+            "kind": "video",
+            "title": "AWS re:Invent 2025 - Make agents remember with Amazon Bedrock AgentCore Memory (AIM331)",
+            "source": "AWS Events",
+            "reason": "Covers practical implementation of memory capabilities to enable agents to remember user preferences."
+          }
+        ],
+        "invented": []
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 5.0,
+          "reason": "Pick 1: Directly teaches AgentCore Memory fundamentals from official AWS source. Pick 2: Focuses on memory management strategies for personalized interactions, well-aligned with the topic. Pick 3: Specifically addresses making agents remember user preferences using AgentCore Memory. All three picks clearly target the topic of AgentCore Memory at an appropriate learner level.",
+          "error": null,
+          "input_tokens": 791,
+          "output_tokens": 90
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "All three picks are videos with titles that clearly focus on AgentCore Memory: the first is an official AWS video directly on the topic, the second covers memory management strategies for personalized interactions, and the third discusses practical implementation of memory for remembering user preferences \u2014 all aligning with the topic and learner goal.",
+          "error": null,
+          "input_tokens": 567,
+          "output_tokens": 71
+        }
+      ],
+      "latency_ms": 1791,
+      "input_tokens": 1458,
+      "output_tokens": 122,
+      "cost_micro_usd": 2275,
+      "error": null,
+      "evidence": {
+        "subject": "AWS Bedrock AgentCore",
+        "topic": "AgentCore Memory",
+        "learner_goal": "Remember each user's preferences",
+        "picks": [
+          {
+            "kind": "video",
+            "title": "Amazon Bedrock AgentCore - Memory | Amazon Web Services",
+            "source": "Amazon Web Services",
+            "reason": "Official AWS video directly covering AgentCore Memory fundamentals and implementation."
+          },
+          {
+            "kind": "video",
+            "title": "Building Smarter AI Agents: Memory Management with AgentCore",
+            "source": "AWS Developers",
+            "reason": "Teaches both short-term and long-term memory management strategies for personalized AI interactions."
+          },
+          {
+            "kind": "video",
+            "title": "AWS re:Invent 2025 - Make agents remember with Amazon Bedrock AgentCore Memory (AIM331)",
+            "source": "AWS Events",
+            "reason": "Covers practical implementation of memory capabilities to enable agents to remember user preferences."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "resources",
+      "case_id": "resources-04",
+      "checks": {
+        "agent_picks": true,
+        "ids_real": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "picks": [
+          {
+            "kind": "course",
+            "title": "Learn Kubernetes Basics",
+            "source": "Kubernetes",
+            "reason": "Official Kubernetes course covering fundamental concepts needed before learning operators."
+          },
+          {
+            "kind": "video",
+            "title": "Kubernetes Operator simply explained in 10 mins",
+            "source": "TechWorld with Nana",
+            "reason": "Explains what Kubernetes Operators are and how they work with practical examples."
+          },
+          {
+            "kind": "course",
+            "title": "Introduction to Kubernetes (LFS158)",
+            "source": "Linux Foundation",
+            "reason": "Comprehensive introduction covering Kubernetes core concepts required for operator development."
+          }
+        ],
+        "invented": []
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 4.0,
+          "reason": "Pick 1 (Learn Kubernetes Basics) directly teaches core Kubernetes concepts needed for this topic. Pick 2 (Kubernetes Operator simply explained) is about operators themselves, which is broader than just Kubernetes basics\u2014it's the next level. Pick 3 (Introduction to Kubernetes LFS158) covers foundational Kubernetes concepts appropriate for the topic. Two picks clearly fit; one shifts toward operator concepts rather than staying focused on Kubernetes fundamentals.",
+          "error": null,
+          "input_tokens": 753,
+          "output_tokens": 111
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 3.0,
+          "reason": "Course 'Learn Kubernetes Basics' clearly teaches Kubernetes basics. Video 'Kubernetes Operator simply explained in 10 mins' is about operators, not Kubernetes basics. Course 'Introduction to Kubernetes (LFS158)' clearly teaches Kubernetes basics.",
+          "error": null,
+          "input_tokens": 536,
+          "output_tokens": 60
+        }
+      ],
+      "latency_ms": 907,
+      "input_tokens": 1164,
+      "output_tokens": 106,
+      "cost_micro_usd": 1863,
+      "error": null,
+      "evidence": {
+        "subject": "Kubernetes operators",
+        "topic": "Kubernetes basics",
+        "learner_goal": "Write and test my first operator",
+        "picks": [
+          {
+            "kind": "course",
+            "title": "Learn Kubernetes Basics",
+            "source": "Kubernetes",
+            "reason": "Official Kubernetes course covering fundamental concepts needed before learning operators."
+          },
+          {
+            "kind": "video",
+            "title": "Kubernetes Operator simply explained in 10 mins",
+            "source": "TechWorld with Nana",
+            "reason": "Explains what Kubernetes Operators are and how they work with practical examples."
+          },
+          {
+            "kind": "course",
+            "title": "Introduction to Kubernetes (LFS158)",
+            "source": "Linux Foundation",
+            "reason": "Comprehensive introduction covering Kubernetes core concepts required for operator development."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "resources",
+      "case_id": "resources-05",
+      "checks": {
+        "agent_picks": true,
+        "ids_real": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "picks": [
+          {
+            "kind": "video",
+            "title": "What are Custom Resource Definitions (CRDs) in Kubernetes - CRDs and Operators Part 1",
+            "source": "CookNCode",
+            "reason": "Hands-on tutorial on CRDs and Operators, directly teaching custom resources."
+          },
+          {
+            "kind": "video",
+            "title": "Kubernetes Custom Resources Explained (CRDs, Controllers, & Operators)",
+            "source": "wiggitywhitney",
+            "reason": "Explains CRDs, custom resources, controllers and operators with clear distinctions."
+          },
+          {
+            "kind": "course",
+            "title": "Introduction to Kubernetes (LFS158)",
+            "source": "Linux Foundation",
+            "reason": "Comprehensive Kubernetes fundamentals course covering custom resource concepts."
+          }
+        ],
+        "invented": []
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 4.0,
+          "reason": "The first two videos directly teach custom resources and CRDs with hands-on and explanatory approaches suited to learning this topic. The third pick is a broad Kubernetes fundamentals course that only tangentially covers custom resources as one concept among many, making it too generic for this specific topic.",
+          "error": null,
+          "input_tokens": 783,
+          "output_tokens": 72
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 4.0,
+          "reason": "All three picks clearly relate to the topic 'Custom Resources'. The first two videos have specific titles focusing on Custom Resource Definitions (CRDs) and custom resources in Kubernetes, directly explaining the topic with relevance to operators. The third is a course that, while broader, includes coverage of custom resource concepts as part of Kubernetes fundamentals. Although the course is more general, it still supports the topic as part of a foundational understanding.",
+          "error": null,
+          "input_tokens": 559,
+          "output_tokens": 101
+        }
+      ],
+      "latency_ms": 1303,
+      "input_tokens": 1485,
+      "output_tokens": 105,
+      "cost_micro_usd": 2211,
+      "error": null,
+      "evidence": {
+        "subject": "Kubernetes operators",
+        "topic": "Custom resources",
+        "learner_goal": "Write and test my first operator",
+        "picks": [
+          {
+            "kind": "video",
+            "title": "What are Custom Resource Definitions (CRDs) in Kubernetes - CRDs and Operators Part 1",
+            "source": "CookNCode",
+            "reason": "Hands-on tutorial on CRDs and Operators, directly teaching custom resources."
+          },
+          {
+            "kind": "video",
+            "title": "Kubernetes Custom Resources Explained (CRDs, Controllers, & Operators)",
+            "source": "wiggitywhitney",
+            "reason": "Explains CRDs, custom resources, controllers and operators with clear distinctions."
+          },
+          {
+            "kind": "course",
+            "title": "Introduction to Kubernetes (LFS158)",
+            "source": "Linux Foundation",
+            "reason": "Comprehensive Kubernetes fundamentals course covering custom resource concepts."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "resources",
+      "case_id": "resources-06",
+      "checks": {
+        "agent_picks": false,
+        "ids_real": true
+      },
+      "answer": {
+        "fallback_reason": "pick_invalid",
+        "picks": [
+          {
+            "kind": "video",
+            "title": "Kubernetes Operator simply explained in 10 mins",
+            "source": "TechWorld with Nana",
+            "reason": "The top video result for this topic."
+          },
+          {
+            "kind": "article",
+            "title": "Kubernetes",
+            "source": "Wikipedia",
+            "reason": "The top article result for this topic."
+          },
+          {
+            "kind": "course",
+            "title": "Learn Kubernetes Basics",
+            "source": "Kubernetes",
+            "reason": "The top course result for this topic."
+          }
+        ],
+        "invented": []
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 2.0,
+          "reason": "The video 'Kubernetes Operator simply explained in 10 mins' directly addresses operators and controllers at an introductory level, fitting the topic well. However, the Wikipedia article on 'Kubernetes' is too generic and covers the entire Kubernetes system rather than controllers specifically. The 'Learn Kubernetes Basics' course is also too broad, teaching general Kubernetes fundamentals rather than focusing on controllers or operator development. Only one pick clearly targets the specific topic of controllers within operators.",
+          "error": null,
+          "input_tokens": 727,
+          "output_tokens": 115
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 2.0,
+          "reason": "Video title suggests it covers Kubernetes operators generally, not specifically controllers. Article is too broad\u2014'Kubernetes' on Wikipedia does not target controllers. Course is about Kubernetes basics, not focused on controllers. None clearly teach the topic of Controllers in depth.",
+          "error": null,
+          "input_tokens": 514,
+          "output_tokens": 67
+        }
+      ],
+      "latency_ms": 1384,
+      "input_tokens": 1436,
+      "output_tokens": 125,
+      "cost_micro_usd": 2267,
+      "error": null,
+      "evidence": {
+        "subject": "Kubernetes operators",
+        "topic": "Controllers",
+        "learner_goal": "Write and test my first operator",
+        "picks": [
+          {
+            "kind": "video",
+            "title": "Kubernetes Operator simply explained in 10 mins",
+            "source": "TechWorld with Nana",
+            "reason": "The top video result for this topic."
+          },
+          {
+            "kind": "article",
+            "title": "Kubernetes",
+            "source": "Wikipedia",
+            "reason": "The top article result for this topic."
+          },
+          {
+            "kind": "course",
+            "title": "Learn Kubernetes Basics",
+            "source": "Kubernetes",
+            "reason": "The top course result for this topic."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "resources",
+      "case_id": "resources-07",
+      "checks": {
+        "agent_picks": true,
+        "ids_real": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "picks": [
+          {
+            "kind": "video",
+            "title": "EVERY Scale EXPLAINED (using Nintendo Music)",
+            "source": "Cadence Hira",
+            "reason": "Explains different scales clearly, which are foundational for understanding keys and chord progressions."
+          },
+          {
+            "kind": "book",
+            "title": "Scales, intervals, keys, triads, rhythm, and meter",
+            "source": "John Clough, 1983",
+            "reason": "Directly covers scales, keys, and triads needed to write chord progressions for songs."
+          },
+          {
+            "kind": "article",
+            "title": "Key (music)",
+            "source": "Wikipedia",
+            "reason": "Explains how major and minor scales form the basis of keys in Western music theory."
+          }
+        ],
+        "invented": []
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 5.0,
+          "reason": "All three picks directly address scales and keys. The video teaches scales with clear examples; the book explicitly covers scales, keys, and triads\u2014the core concepts needed for this topic; the Wikipedia article explains keys and their scalar foundations. Each pick is appropriately scoped for someone learning this foundational topic before writing chord progressions.",
+          "error": null,
+          "input_tokens": 773,
+          "output_tokens": 80
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "Video: 'EVERY Scale EXPLAINED (using Nintendo Music)' clearly teaches scales in an engaging way, relevant to the topic. Book: 'Scales, intervals, keys, triads...' directly addresses scales and keys with academic rigor. Article: 'Key (music)' on Wikipedia explains the relationship between scales and keys in Western music \u2014 directly pertinent.",
+          "error": null,
+          "input_tokens": 564,
+          "output_tokens": 87
+        }
+      ],
+      "latency_ms": 1286,
+      "input_tokens": 1686,
+      "output_tokens": 115,
+      "cost_micro_usd": 2487,
+      "error": null,
+      "evidence": {
+        "subject": "Music theory",
+        "topic": "Scales and keys",
+        "learner_goal": "Write chord progressions for my songs",
+        "picks": [
+          {
+            "kind": "video",
+            "title": "EVERY Scale EXPLAINED (using Nintendo Music)",
+            "source": "Cadence Hira",
+            "reason": "Explains different scales clearly, which are foundational for understanding keys and chord progressions."
+          },
+          {
+            "kind": "book",
+            "title": "Scales, intervals, keys, triads, rhythm, and meter",
+            "source": "John Clough, 1983",
+            "reason": "Directly covers scales, keys, and triads needed to write chord progressions for songs."
+          },
+          {
+            "kind": "article",
+            "title": "Key (music)",
+            "source": "Wikipedia",
+            "reason": "Explains how major and minor scales form the basis of keys in Western music theory."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "resources",
+      "case_id": "resources-08",
+      "checks": {
+        "agent_picks": true,
+        "ids_real": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "picks": [
+          {
+            "kind": "video",
+            "title": "How Chords Work - Music Theory Crash Course",
+            "source": "Odd Quartet",
+            "reason": "Explains how to identify and construct triads using root, third, and fifth intervals."
+          },
+          {
+            "kind": "video",
+            "title": "The Complete Guide to Chords In Music",
+            "source": "Brad Harrison Music",
+            "reason": "Covers chord foundations and patterns, essential for understanding how chords are built."
+          },
+          {
+            "kind": "article",
+            "title": "Triad (music)",
+            "source": "Wikipedia",
+            "reason": "Detailed explanation of triads, the most common chords used in music composition."
+          }
+        ],
+        "invented": []
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 5.0,
+          "reason": "All three picks directly address chord construction: the first video explicitly teaches triad construction via intervals (root, third, fifth), the second covers chord foundations and building patterns, and the Wikipedia article provides detailed information on triads. Each pick is appropriately scoped to the topic and the learner's level\u2014constructing chords is foundational for writing chord progressions.",
+          "error": null,
+          "input_tokens": 761,
+          "output_tokens": 88
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "All picks clearly address chord construction: the first video explains triad construction using intervals, the second covers foundational chord-building concepts, and the Wikipedia article gives a detailed breakdown of triads. Each is directly relevant to understanding how chords are built.",
+          "error": null,
+          "input_tokens": 545,
+          "output_tokens": 63
+        }
+      ],
+      "latency_ms": 1293,
+      "input_tokens": 1514,
+      "output_tokens": 117,
+      "cost_micro_usd": 2309,
+      "error": null,
+      "evidence": {
+        "subject": "Music theory",
+        "topic": "Chord construction",
+        "learner_goal": "Write chord progressions for my songs",
+        "picks": [
+          {
+            "kind": "video",
+            "title": "How Chords Work - Music Theory Crash Course",
+            "source": "Odd Quartet",
+            "reason": "Explains how to identify and construct triads using root, third, and fifth intervals."
+          },
+          {
+            "kind": "video",
+            "title": "The Complete Guide to Chords In Music",
+            "source": "Brad Harrison Music",
+            "reason": "Covers chord foundations and patterns, essential for understanding how chords are built."
+          },
+          {
+            "kind": "article",
+            "title": "Triad (music)",
+            "source": "Wikipedia",
+            "reason": "Detailed explanation of triads, the most common chords used in music composition."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "resources",
+      "case_id": "resources-09",
+      "checks": {
+        "agent_picks": true,
+        "ids_real": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "picks": [
+          {
+            "kind": "video",
+            "title": "27. Rhythm, Tempo, Beat, and Meter",
+            "source": "5minutemusictheory",
+            "reason": "Overview of rhythm, beat, and meter fundamentals for understanding rhythmic structure."
+          },
+          {
+            "kind": "article",
+            "title": "Metre (music)",
+            "source": "Wikipedia",
+            "reason": "Explains meter as recurring patterns and accents, core concepts for rhythm and meter."
+          },
+          {
+            "kind": "book",
+            "title": "Scales, intervals, keys, triads, rhythm, and meter",
+            "source": "John Clough, 1983",
+            "reason": "Dedicated chapter on rhythm and meter provides structured learning from a music theory text."
+          }
+        ],
+        "invented": []
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 5.0,
+          "reason": "All three picks directly address the topic of rhythm and meter. The video covers rhythm, beat, and meter fundamentals with clear focus on the topic. The Wikipedia article explains meter as recurring patterns and accents, which is central to understanding meter. The book includes a dedicated chapter on rhythm and meter from an established music theory text. Each pick teaches this specific topic at an appropriate level for a learner studying music theory.",
+          "error": null,
+          "input_tokens": 773,
+          "output_tokens": 97
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "Video title clearly covers rhythm and meter fundamentals. Article title directly addresses meter in music. Book title includes 'rhythm, and meter' as explicit topics, indicating relevant content.",
+          "error": null,
+          "input_tokens": 564,
+          "output_tokens": 50
+        }
+      ],
+      "latency_ms": 1764,
+      "input_tokens": 1852,
+      "output_tokens": 112,
+      "cost_micro_usd": 2653,
+      "error": null,
+      "evidence": {
+        "subject": "Music theory",
+        "topic": "Rhythm and meter",
+        "learner_goal": "Write chord progressions for my songs",
+        "picks": [
+          {
+            "kind": "video",
+            "title": "27. Rhythm, Tempo, Beat, and Meter",
+            "source": "5minutemusictheory",
+            "reason": "Overview of rhythm, beat, and meter fundamentals for understanding rhythmic structure."
+          },
+          {
+            "kind": "article",
+            "title": "Metre (music)",
+            "source": "Wikipedia",
+            "reason": "Explains meter as recurring patterns and accents, core concepts for rhythm and meter."
+          },
+          {
+            "kind": "book",
+            "title": "Scales, intervals, keys, triads, rhythm, and meter",
+            "source": "John Clough, 1983",
+            "reason": "Dedicated chapter on rhythm and meter provides structured learning from a music theory text."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "resources",
+      "case_id": "resources-10",
+      "checks": {
+        "agent_picks": true,
+        "ids_real": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "picks": [
+          {
+            "kind": "video",
+            "title": "Easy Sourdough Starter Guide: Just Flour & Water!",
+            "source": "Natashas Kitchen",
+            "reason": "Teaches how to create a sourdough starter from scratch with just flour and water."
+          },
+          {
+            "kind": "video",
+            "title": "STEP-BY-STEP SOURDOUGH FOR BEGINNERS: How to Make Sourdough Starter & Sourdough Bread",
+            "source": "Lauren I A Bright Moment",
+            "reason": "Step-by-step guide covering both starter creation and bread baking for complete beginners."
+          },
+          {
+            "kind": "video",
+            "title": "YOUR FIRST SOURDOUGH (Sourdough Bread For Complete Beginners)",
+            "source": "Brian Lagerstrom",
+            "reason": "Beginner-focused introduction to sourdough that addresses common questions and concerns."
+          }
+        ],
+        "invented": []
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 4.0,
+          "reason": "Pick 1 directly teaches starter creation from flour and water, the core of starter basics. Pick 2 covers starter creation as part of a broader sourdough guide, so it touches the topic but dilutes focus with bread-baking content. Pick 3 is beginner-focused but the title emphasizes the complete sourdough process rather than starter specifics, making it less targeted for this topic. All three are at an appropriate beginner level, but only the first is narrowly focused on starter basics.",
+          "error": null,
+          "input_tokens": 818,
+          "output_tokens": 121
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "All three picks are videos with titles that clearly focus on sourdough starter basics, especially for beginners. The first explicitly mentions creating a starter from scratch with flour and water, directly teaching the topic. The second and third include starter creation as a core part of their beginner-focused, step-by-step approach. While they also cover bread baking, they are inclusive of starter basics as a foundational element, making them relevant and helpful for learning this topic.",
+          "error": null,
+          "input_tokens": 579,
+          "output_tokens": 106
+        }
+      ],
+      "latency_ms": 1756,
+      "input_tokens": 1594,
+      "output_tokens": 128,
+      "cost_micro_usd": 2457,
+      "error": null,
+      "evidence": {
+        "subject": "Sourdough baking",
+        "topic": "Starter basics",
+        "learner_goal": "Bake a reliable weekly loaf",
+        "picks": [
+          {
+            "kind": "video",
+            "title": "Easy Sourdough Starter Guide: Just Flour & Water!",
+            "source": "Natashas Kitchen",
+            "reason": "Teaches how to create a sourdough starter from scratch with just flour and water."
+          },
+          {
+            "kind": "video",
+            "title": "STEP-BY-STEP SOURDOUGH FOR BEGINNERS: How to Make Sourdough Starter & Sourdough Bread",
+            "source": "Lauren I A Bright Moment",
+            "reason": "Step-by-step guide covering both starter creation and bread baking for complete beginners."
+          },
+          {
+            "kind": "video",
+            "title": "YOUR FIRST SOURDOUGH (Sourdough Bread For Complete Beginners)",
+            "source": "Brian Lagerstrom",
+            "reason": "Beginner-focused introduction to sourdough that addresses common questions and concerns."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "resources",
+      "case_id": "resources-11",
+      "checks": {
+        "agent_picks": false,
+        "ids_real": true
+      },
+      "answer": {
+        "fallback_reason": "pick_invalid",
+        "picks": [
+          {
+            "kind": "video",
+            "title": "12 Bulk Fermentation Hacks That Transformed My Sourdough Baking",
+            "source": "That Sourdough Gal",
+            "reason": "The top video result for this topic."
+          },
+          {
+            "kind": "article",
+            "title": "Proofing (baking technique)",
+            "source": "Wikipedia",
+            "reason": "The top article result for this topic."
+          }
+        ],
+        "invented": []
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 3.0,
+          "reason": "The first pick directly addresses bulk fermentation with practical techniques. The second pick covers proofing, which is a related but distinct stage that comes after bulk fermentation - it's broader and conflates two separate processes in sourdough baking. One pick is well-targeted, one is tangentially related.",
+          "error": null,
+          "input_tokens": 716,
+          "output_tokens": 76
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 3.0,
+          "reason": "The video title directly addresses bulk fermentation with specific 'hacks,' making it highly relevant to the topic. The article, however, is titled 'Proofing (baking technique),' which is related but refers to a different stage in baking (final proof) and may not focus on bulk fermentation specifically, making it about a broader or less accurate topic.",
+          "error": null,
+          "input_tokens": 492,
+          "output_tokens": 87
+        }
+      ],
+      "latency_ms": 1395,
+      "input_tokens": 1578,
+      "output_tokens": 135,
+      "cost_micro_usd": 2478,
+      "error": null,
+      "evidence": {
+        "subject": "Sourdough baking",
+        "topic": "Bulk fermentation",
+        "learner_goal": "Bake a reliable weekly loaf",
+        "picks": [
+          {
+            "kind": "video",
+            "title": "12 Bulk Fermentation Hacks That Transformed My Sourdough Baking",
+            "source": "That Sourdough Gal",
+            "reason": "The top video result for this topic."
+          },
+          {
+            "kind": "article",
+            "title": "Proofing (baking technique)",
+            "source": "Wikipedia",
+            "reason": "The top article result for this topic."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "resources",
+      "case_id": "resources-12",
+      "checks": {
+        "agent_picks": true,
+        "ids_real": true
+      },
+      "answer": {
+        "fallback_reason": null,
+        "picks": [
+          {
+            "kind": "video",
+            "title": "Finally Get a Sourdough EAR (6 Tips for Shaping, Scoring, and Baking)",
+            "source": "Grant Bakes",
+            "reason": "Directly teaches shaping, scoring, and baking techniques with focus on achieving the ear effect."
+          },
+          {
+            "kind": "video",
+            "title": "Sourdough Baking 101: Master Our Pre-Shaping and Shaping Method",
+            "source": "You Knead Sourdough",
+            "reason": "Covers pre-shaping and shaping methods essential for consistent loaf formation and structure."
+          },
+          {
+            "kind": "video",
+            "title": "How to score sourdough boules (four ways!)",
+            "source": "Sourdough LoafHacker",
+            "reason": "Demonstrates four different scoring techniques to give learners multiple approaches for reliable results."
+          }
+        ],
+        "invented": []
+      },
+      "verdicts": [
+        {
+          "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "score": 5.0,
+          "reason": "Pick 1 teaches shaping, scoring, and baking with focus on ear formation\u2014directly on topic. Pick 2 covers pre-shaping and shaping methods, clearly fitting the topic. Pick 3 demonstrates four scoring techniques, also directly addressing the topic. All three picks target specific techniques within shaping and scoring at a practical learner's level.",
+          "error": null,
+          "input_tokens": 820,
+          "output_tokens": 89
+        },
+        {
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "score": 5.0,
+          "reason": "All three picks are videos focused on shaping and scoring: the first covers shaping, scoring, and achieving the ear; the second details pre-shaping and shaping; the third demonstrates multiple scoring techniques\u2014each directly addressing the topic.",
+          "error": null,
+          "input_tokens": 588,
+          "output_tokens": 62
+        }
+      ],
+      "latency_ms": 1333,
+      "input_tokens": 1481,
+      "output_tokens": 125,
+      "cost_micro_usd": 2317,
+      "error": null,
+      "evidence": {
+        "subject": "Sourdough baking",
+        "topic": "Shaping and scoring",
+        "learner_goal": "Bake a reliable weekly loaf",
+        "picks": [
+          {
+            "kind": "video",
+            "title": "Finally Get a Sourdough EAR (6 Tips for Shaping, Scoring, and Baking)",
+            "source": "Grant Bakes",
+            "reason": "Directly teaches shaping, scoring, and baking techniques with focus on achieving the ear effect."
+          },
+          {
+            "kind": "video",
+            "title": "Sourdough Baking 101: Master Our Pre-Shaping and Shaping Method",
+            "source": "You Knead Sourdough",
+            "reason": "Covers pre-shaping and shaping methods essential for consistent loaf formation and structure."
+          },
+          {
+            "kind": "video",
+            "title": "How to score sourdough boules (four ways!)",
+            "source": "Sourdough LoafHacker",
+            "reason": "Demonstrates four different scoring techniques to give learners multiple approaches for reliable results."
+          }
+        ]
+      }
+    }
+  ]
+}

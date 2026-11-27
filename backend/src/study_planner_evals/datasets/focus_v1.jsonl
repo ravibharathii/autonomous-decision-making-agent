@@ -1,0 +1,24 @@
+{"id": "focus-01", "subject_id": "aws-bedrock-agentcore", "goal": "Deploy my agent to production", "acceptable": ["agentcore-runtime"]}
+{"id": "focus-02", "subject_id": "aws-bedrock-agentcore", "goal": "Learn AgentCore Gateway", "acceptable": ["agentcore-gateway"]}
+{"id": "focus-03", "subject_id": "aws-bedrock-agentcore", "goal": "Remember each user's preferences across sessions", "acceptable": ["agentcore-memory"]}
+{"id": "focus-04", "subject_id": "aws-bedrock-agentcore", "goal": "Secure the API keys my agent uses to call other services", "acceptable": ["agentcore-identity"]}
+{"id": "focus-05", "subject_id": "aws-bedrock-agentcore", "goal": "See traces and metrics of my agent in production", "acceptable": ["agentcore-observability"]}
+{"id": "focus-06", "subject_id": "aws-bedrock-agentcore", "goal": "Connect my agent to external tools with MCP", "acceptable": ["tools-and-mcp", "agentcore-gateway"]}
+{"id": "focus-07", "subject_id": "aws-bedrock-agentcore", "goal": "Choose the right foundation model for my agent", "acceptable": ["bedrock-models"]}
+{"id": "focus-08", "subject_id": "aws-bedrock-agentcore", "goal": "Write my first agent with the Strands SDK", "acceptable": ["strands-fundamentals"]}
+{"id": "focus-09", "subject_id": "aws-bedrock-agentcore", "goal": "Understand what an AI agent is", "acceptable": ["agent-fundamentals"]}
+{"id": "focus-10", "subject_id": "aws-bedrock-agentcore", "goal": "Learn everything about AgentCore", "acceptable": ["whole_subject"]}
+{"id": "focus-11", "subject_id": "aws-bedrock-agentcore", "goal": "Host my agent so it scales automatically", "acceptable": ["agentcore-runtime"]}
+{"id": "focus-12", "subject_id": "aws-bedrock-agentcore", "goal": "Let my agent call GitHub on behalf of a user", "acceptable": ["agentcore-identity"]}
+{"id": "focus-13", "subject_id": "aws-bedrock-agentcore", "goal": "Find out why my agent is slow in production", "acceptable": ["agentcore-observability"]}
+{"id": "focus-14", "subject_id": "aws-bedrock-agentcore", "goal": "Turn my existing REST APIs into tools for agents", "acceptable": ["agentcore-gateway"]}
+{"id": "focus-15", "subject_id": "aws-bedrock-agentcore", "goal": "Give my chatbot long-term memory", "acceptable": ["agentcore-memory"]}
+{"id": "focus-16", "subject_id": "azure-ai-foundry", "goal": "Evaluate the quality of my Foundry agent's answers", "acceptable": ["evaluation-and-tracing"]}
+{"id": "focus-17", "subject_id": "azure-ai-foundry", "goal": "Set up my first Foundry project", "acceptable": ["foundry-projects"]}
+{"id": "focus-18", "subject_id": "azure-ai-foundry", "goal": "Deploy GPT models on Azure", "acceptable": ["azure-openai-models"]}
+{"id": "focus-19", "subject_id": "azure-ai-foundry", "goal": "Build an agent with Foundry Agent Service", "acceptable": ["foundry-agent-service"]}
+{"id": "focus-20", "subject_id": "azure-ai-foundry", "goal": "Connect my Foundry agent to SharePoint and Bing search", "acceptable": ["tools-and-connectors"]}
+{"id": "focus-21", "subject_id": "azure-ai-foundry", "goal": "Trace my agent's runs in Azure", "acceptable": ["evaluation-and-tracing"]}
+{"id": "focus-22", "subject_id": "azure-ai-foundry", "goal": "Master Azure AI Foundry end to end", "acceptable": ["whole_subject"]}
+{"id": "focus-23", "subject_id": "azure-ai-foundry", "goal": "Understand agents before I start with Azure", "acceptable": ["agent-fundamentals"]}
+{"id": "focus-24", "subject_id": "azure-ai-foundry", "goal": "Call Azure OpenAI models from my code", "acceptable": ["azure-openai-models"]}

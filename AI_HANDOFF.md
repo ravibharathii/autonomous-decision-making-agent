@@ -418,7 +418,41 @@ Chromium). Evidence in `docs/slices/slice-05a-gateway-read-tools/implementation-
     $0.0026 a topic.
 - **Evidence:** `docs/slices/slice-05f-free-resources/implementation-evidence.md`.
 - **Validation:** the owner validated 5f in cloud mode on 2026-11-22.
-- **Next:** the Slice 5g learning brief (admin subjects and the course catalog as data).
+- **Next:** Slice 6, split by the owner on 2026-11-22: **6a evaluation** (code checks plus a
+  model judge), 6b Bedrock Guardrails, 6c reliability (the turn limit, the first-request
+  delay), 6d operations and cost attribution. 6a is below.
+
+### Slice 5g — curated subjects and the course catalog as data: parked (owner decision, 2026-11-22)
+
+- **Drafts:** `docs/slices/slice-05g-admin-subjects/` (learning brief, brief, acceptance
+  criteria; D1 to D8 not decided).
+- **Why parked:** a single-owner app gains little from it now. Typed subjects (5e) cover new
+  subjects, and a curated subject can be added in code on request. Pick it up when someone who
+  cannot change code needs to curate subjects or courses.
+
+### Slice 6a — evaluation sets and release thresholds: validated
+
+- **Decisions (2026-11-22):** D1 to D7 at their defaults: five suites (66 cases), a Haiku judge
+  with Qwen as a second judge, owner calibration at 80%, thresholds with `--gate`, committed
+  reports, fakes offline, Haiku and Qwen cloud runs.
+- **Command:** `./scripts/run-evals.sh [--model] [--suite] [--gate] [--fake] [--pace]`, plus
+  `--calibrate <reports>` (owner labels vs judge, $0) and `--rejudge <reports>` (saved answers,
+  current rubrics, agents not run again). Package `backend/src/study_planner_evals/`.
+- **Calibration:** the owner scored 28 answers. Judge v1 was not trusted on explanation (75%) or
+  resources (60%). The `explanation_v2` and `resources_v2` rubrics (judge against the topic,
+  check every claim, reason before score) reached 88% and 100%; curriculum 90% on v1.
+- **Baselines** (`backend/evals/results/`): Haiku passes 11 of 11 lines (focus 0.917, grounding
+  4.13, relevance 4.17, $0.0205 a plan, p95 8.6 s); Qwen passes 8 of 11 (focus 0.792, explanation
+  agent answers 0.875 from `turn_limit`, grounding 3.14).
+- **Findings for 6c and 6d:** Haiku allows 10 requests a minute on this account (evaluation paces
+  at 12 s); Qwen `turn_limit`; a flaky next-activity e2e test (the request overtakes the
+  progress save).
+- **Verification:** `./scripts/verify-slice-06a.sh` exit 0 (831 backend tests at 100%, 162
+  frontend, 23 e2e, the fake evaluation run). Slice spend about $1.00 of Bedrock.
+- **Evidence:** `docs/slices/slice-06a-evaluation/implementation-evidence.md` and
+  `learning-debrief.md`.
+- **Validation:** the owner validated 6a on 2026-11-27.
+- **Next:** the 6b learning brief (Bedrock Guardrails).
 
 ## 7. Planned vertical-slice roadmap
 
