@@ -93,7 +93,11 @@ def test_the_gateway_passes_tool_error_details_to_its_only_caller() -> None:
 
 
 def test_the_app_role_cannot_read_the_token() -> None:
-    app = _block(MAIN_TF, 'resource "aws_iam_role_policy" "app"')
+    app = MAIN_TF[
+        MAIN_TF.index("app_policy_statements = [") : MAIN_TF.index(
+            'resource "aws_iam_role_policy" "app"'
+        )
+    ]
 
     assert "GetResourceApiKey" not in app
     assert "GetWorkloadAccessToken" not in app

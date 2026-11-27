@@ -496,7 +496,52 @@ Chromium). Evidence in `docs/slices/slice-05a-gateway-read-tools/implementation-
 - **Evidence:** `docs/slices/slice-06b-guardrails/implementation-evidence.md` and
   `learning-debrief.md`.
 - **Validation:** the owner validated 6b in cloud mode on 2026-11-27.
-- **Next:** the 6c learning brief (reliability).
+- **Next:** Slice 7 (the owner moved hosting ahead of 6c and 6d on 2026-11-27), below.
+
+### Slice 7 — the API on Lambda, the agents on AgentCore Runtime: validated
+
+- **Order (owner decisions, 2026-11-27):** host everything in the cloud next, as **7** (API and
+  agents) then **7b** (GitHub Actions: CI on every PR; build, plan, approve, apply and
+  deploy-check through OIDC) then **8** (hosted UI, Cognito, `prod`, release and rollback);
+  then 6c (reliability) and 6d (operations) on the hosted app. The agents run on AgentCore
+  Runtime.
+- **Decisions D1 to D8 at their defaults:**
+  - the explainer, chooser and drafter in one runtime; checks, guardrails and storage stay in the
+    API;
+  - Lambda with a function URL, not API Gateway (30 s limit);
+  - zips, no Docker;
+  - `AWS_IAM` auth and a local signing proxy;
+  - today's baseline is `dev`;
+  - X-Ray from both, Langfuse stays local;
+  - two roles;
+  - `make deploy`, `make deploy-check`, `run-evals.sh --target cloud`.
+- **Hosted:**
+  - `study-planner-api` Lambda (arm64, Python 3.13, Web Adapter layer v30, 120 s) behind an IAM
+    function URL;
+  - `study_planner_agents` runtime (direct code, `runtime_main.py`);
+  - one reproducible zip in the artifacts bucket;
+  - roles `study-planner-api` (the app role's rights plus this runtime) and
+    `study-planner-agents` (models and the Gateway only).
+- **Use it:** `./scripts/cloud-proxy.sh`, then `cd frontend && npm run dev`. The UI calls
+  `localhost:8000`, and the proxy signs for the URL.
+- **Verification:**
+  - `make deploy-check` 13/13 (journey, 403 unsigned, 422 jailbreak, one trace across both
+    services);
+  - least privilege 52/52;
+  - `./scripts/verify-slice-07.sh` (916 backend tests at 100%, 167 frontend, 24 e2e, checkov
+    134/0, the bundle).
+- **Found while deploying:**
+  - the bundle missed `study_planner_tools` (guard test added);
+  - the runtime makes its own log group;
+  - AgentCore did not forward `traceparent` (now also in the payload);
+  - the proxy needed the CORS preflight headers.
+- **Evidence:** `docs/slices/slice-07-cloud-deployment/implementation-evidence.md` and
+  `learning-debrief.md`.
+- **Validation:** the owner validated 7 on the hosted app on 2026-11-27.
+- **Next:** the 7b learning brief (GitHub Actions), in a fresh session. Open question for its
+  brief: workflows inside this repo first (recommended) or a shared `ci-templates` repo of
+  reusable workflows. CI jobs proposed: backend, frontend, e2e, infra, bundle, evals-fake (path
+  filters, no AWS); CD: plan, deploy-dev (approval), deploy-check; cloud evals weekly or by hand.
 
 ## 7. Planned vertical-slice roadmap
 

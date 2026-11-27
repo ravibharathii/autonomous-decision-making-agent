@@ -1,9 +1,13 @@
 """OpenTelemetry setup: one tracer provider, content controls and secret redaction (ADR 0003)."""
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
+import boto3
+import requests
+from botocore.auth import SigV4Auth
+from botocore.awsrequest import AWSRequest
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.botocore import BotocoreInstrumentor
@@ -102,7 +106,9 @@ def _capture_content(env: Mapping[str, str]) -> bool:
     return value == "true"
 
 
-def build_tracer_provider(env: Mapping[str, str]) -> TracerProvider | None:
+def build_tracer_provider(
+    env: Mapping[str, str], service_name: str = SERVICE_NAME
+) -> TracerProvider | None:
     """Return a provider exporting OTLP to the collector, or None when tracing is not configured.
 
     Export runs in a background batch processor with a short timeout, so an unreachable
@@ -112,10 +118,48 @@ def build_tracer_provider(env: Mapping[str, str]) -> TracerProvider | None:
     if not endpoint:
         return None
     capture = _capture_content(env)
-    provider = TracerProvider(resource=Resource.create({"service.name": SERVICE_NAME}))
-    exporter = OTLPSpanExporter(endpoint=f"{endpoint.rstrip('/')}/v1/traces", timeout=2)
+    provider = TracerProvider(resource=Resource.create({"service.name": service_name}))
+    service = env.get("OTEL_EXPORTER_SIGV4_SERVICE", "").strip()
+    session = (
+        SigV4Session(service, env.get("AWS_REGION", "us-east-2"), _default_credentials)
+        if service
+        else None
+    )
+    exporter = OTLPSpanExporter(
+        endpoint=f"{endpoint.rstrip('/')}/v1/traces", timeout=2, session=session
+    )
     provider.add_span_processor(BatchSpanProcessor(SanitizingSpanExporter(exporter, capture)))
     return provider
+
+
+class SigV4Session(requests.Session):
+    """Slice 7: OTLP over HTTPS straight to X-Ray (Transaction Search), signed with the role's
+    credentials, from Lambda and the Runtime where no local collector runs."""
+
+    def __init__(self, service: str, region: str, credentials: Callable[[], Any]) -> None:
+        super().__init__()
+        self._service = service
+        self._region = region
+        self._credentials = credentials
+
+    def signed(self, prepared: requests.PreparedRequest) -> requests.PreparedRequest:
+        request = AWSRequest(
+            method=prepared.method,
+            url=prepared.url,
+            data=prepared.body,
+            headers={"Content-Type": prepared.headers.get("Content-Type", "")},
+        )
+        SigV4Auth(self._credentials(), self._service, self._region).add_auth(request)
+        prepared.headers.update(dict(request.headers.items()))
+        return prepared
+
+    def send(self, request: requests.PreparedRequest, **kwargs: Any) -> Any:
+        return super().send(self.signed(request), **kwargs)
+
+
+def _default_credentials() -> Any:  # pragma: no cover - the role's credentials in the cloud
+    credentials = boto3.Session().get_credentials()
+    return credentials.get_frozen_credentials() if credentials else None
 
 
 _installed = False

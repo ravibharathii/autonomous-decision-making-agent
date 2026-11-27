@@ -11,7 +11,7 @@ GITHUB_TOKEN_ENV := test -f .env.github || (echo "Create .env.github with GITHUB
 	set -a; . ./.env.github; . ./.env.youtube; set +a; export TF_VAR_github_token="$$GITHUB_TOKEN"; \
 	export TF_VAR_youtube_api_key="$$YOUTUBE_API_KEY";
 
-.PHONY: infra-check cloud-bootstrap cloud-plan cloud-apply cloud-up cloud-down cloud-outputs
+.PHONY: infra-check cloud-bootstrap cloud-plan cloud-apply cloud-up cloud-down cloud-outputs deploy deploy-check
 
 ## Offline gates: formatting, validation, security scan. No AWS calls.
 infra-check:
@@ -30,6 +30,7 @@ cloud-bootstrap:
 
 ## Plan the baseline and enforce the pay-per-use policy on the real plan.
 cloud-plan:
+	./scripts/package.sh
 	@test -f $(BASELINE)/backend.hcl || (echo "Run 'make cloud-bootstrap' first." && exit 1)
 	@test -f $(BASELINE)/terraform.tfvars || (echo "Create $(BASELINE)/terraform.tfvars containing budget_email" && exit 1)
 	$(TF) -chdir=$(BASELINE) init -input=false -reconfigure -backend-config=backend.hcl >/dev/null
@@ -51,3 +52,11 @@ cloud-down:
 
 cloud-outputs:
 	$(TF) -chdir=$(BASELINE) output
+
+## Slice 7: package the API and agents, plan, apply, and wait until the runtime is ready.
+deploy: cloud-plan cloud-apply
+	./scripts/wait-for-runtime.sh
+
+## Slice 7: the acceptance journey against the hosted API, signed like the proxy.
+deploy-check:
+	./scripts/deploy-check.sh

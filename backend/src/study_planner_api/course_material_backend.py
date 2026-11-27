@@ -14,7 +14,7 @@ from typing import Any, cast
 import boto3
 
 from study_planner_api.aws_course_material import KnowledgeBaseIngestion, S3DocumentStore
-from study_planner_api.course_material import CourseMaterialService
+from study_planner_api.course_material import CourseMaterialError, CourseMaterialService
 from study_planner_api.curricula import list_curricula
 from study_planner_api.local_course_material import (
     LocalDocumentStore,
@@ -98,6 +98,36 @@ def course_material_factory(
 
         return aws
 
+    if backend == "gateway":
+        # Slice 7: hosted code (Lambda, AgentCore Runtime) only searches, through the Gateway;
+        # uploads and ingestion stay with the local admin app and its separate role.
+        if env.get("TOOLS_BACKEND", "local").strip() != "gateway":
+            raise CourseMaterialConfigurationError(
+                "COURSE_MATERIAL_BACKEND=gateway needs TOOLS_BACKEND=gateway"
+            )
+        hosted = HostedOnly()
+
+        def gateway() -> CourseMaterialService:
+            return CourseMaterialService(
+                subjects=subjects,
+                store=hosted,
+                registry=hosted,
+                ingestion=hosted,
+                retriever=GatewayRetriever(cast(McpToolGateway, make_tools())),
+                now=utc_now,
+            )
+
+        return gateway
+
     raise CourseMaterialConfigurationError(
-        f"COURSE_MATERIAL_BACKEND must be local or aws; got '{backend}'"
+        f"COURSE_MATERIAL_BACKEND must be local, aws or gateway; got '{backend}'"
     )
+
+
+class HostedOnly:
+    """The admin side of course material, refused in hosted code (Slice 7)."""
+
+    def _refuse(self, *args: Any, **kwargs: Any) -> Any:
+        raise CourseMaterialError("Course material is managed from the local admin app")
+
+    put = add_version = list_sources = record_job = list_jobs = start = get = _refuse

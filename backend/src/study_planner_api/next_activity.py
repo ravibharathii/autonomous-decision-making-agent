@@ -140,6 +140,10 @@ class ProgressReader:
         self._states = states
         self.reads = 0
 
+    @property
+    def states(self) -> tuple[TopicState, ...]:
+        return self._states
+
     def __call__(self) -> list[dict[str, Any]]:
         self.reads += 1
         with tracer.start_as_current_span("progress.read") as span:

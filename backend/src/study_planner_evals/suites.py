@@ -81,9 +81,13 @@ class RecordingSearcher:
 
     def search(self, subject_id: str, query: str, limit: int) -> list[RetrievedChunk]:
         chunks = self._inner.search(subject_id, query, limit)
+        self.remember(chunks)
+        return chunks
+
+    def remember(self, chunks: list[RetrievedChunk]) -> None:
+        """Also called for passages the agents retrieved in AgentCore Runtime (Slice 7)."""
         for chunk in chunks:
             self.text[chunk.chunk_id] = chunk.text
-        return chunks
 
 
 class RecordingGuard(Guard):

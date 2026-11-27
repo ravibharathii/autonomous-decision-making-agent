@@ -10,6 +10,12 @@ import botocore.config
 from strands.models.bedrock import BedrockModel
 from strands.models.ollama import OllamaModel
 
+from study_planner_api.agent_runtime import (
+    RuntimeChooser,
+    RuntimeClient,
+    RuntimeDrafter,
+    RuntimeExplainer,
+)
 from study_planner_api.curriculum_generator import (
     ConverseCurriculumGenerator,
     CurriculumGenerator,
@@ -41,6 +47,7 @@ from study_planner_api.study_log import StudyLogDrafter
 
 DEFAULT_MAX_OUTPUT_TOKENS = 4096
 PROVIDERS = ("fake", "ollama", "bedrock")
+AGENT_BACKENDS = ("local", "runtime")  # Slice 7: in this process, or in AgentCore Runtime
 
 
 class ProviderConfigurationError(ValueError):
@@ -146,6 +153,16 @@ class AgentFactory:
         self._env = dict(env)
         self.provider = _provider(env)
         self._overrides = (explainer, chooser, drafter)
+        self._runtime: RuntimeClient | None = None
+        backend = env.get("AGENTS_BACKEND", "local").strip() or "local"
+        if backend not in AGENT_BACKENDS:
+            raise ProviderConfigurationError(
+                f"AGENTS_BACKEND must be one of {', '.join(AGENT_BACKENDS)}; got '{backend}'"
+            )
+        if backend == "runtime" and self.provider == "bedrock":
+            arn = _required(env, "AGENT_RUNTIME_ARN")
+            region = env.get("BEDROCK_REGION", "us-east-2")
+            self._runtime = RuntimeClient(lambda: _agentcore_client(region), arn)
         self._shared: ModelAgents | None = None
         if self.provider != "bedrock":
             self._shared = self._build(None)
@@ -163,6 +180,11 @@ class AgentFactory:
                 drafter or FakeStudyLogDrafter(),
             )
         model, built_id = _strands_model(self._env, self.provider, model_id)
+        if self._runtime is not None and not any(self._overrides):
+            # Slice 7: the Strands agents run in AgentCore Runtime, on the same model.
+            explainer = RuntimeExplainer(self._runtime, built_id)
+            chooser = RuntimeChooser(self._runtime, built_id)
+            drafter = RuntimeDrafter(self._runtime, built_id)
         focus: FocusPicker = KeywordFocusPicker()
         curriculum: CurriculumGenerator = DeterministicCurriculumGenerator()
         resources: ResourcePicker = DeterministicResourcePicker()
@@ -184,6 +206,10 @@ class AgentFactory:
             curriculum,
             resources,
         )
+
+    @property
+    def runs_in_process(self) -> bool:
+        return self._runtime is None
 
     def for_model(self, model_id: str) -> ModelAgents:
         if self._shared is not None:
@@ -208,6 +234,19 @@ def _runtime_client(region: str) -> Any:
                 config=botocore.config.Config(read_timeout=30, retries={"max_attempts": 2}),
             )
         return _clients[region]
+
+
+def _agentcore_client(region: str) -> Any:  # pragma: no cover - a real AWS client
+    """The AgentCore data-plane client: long enough to wait for an agent's answer."""
+    with _clients_lock:
+        key = f"agentcore:{region}"
+        if key not in _clients:
+            _clients[key] = boto3.client(
+                "bedrock-agentcore",
+                region_name=region,
+                config=botocore.config.Config(read_timeout=120, retries={"max_attempts": 1}),
+            )
+        return _clients[key]
 
 
 def planner_timeout_seconds(env: Mapping[str, str]) -> float:

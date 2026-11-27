@@ -42,11 +42,15 @@ def test_profiles_and_their_regions_or_base_models_in_region_only() -> None:
 
 
 def test_the_app_role_invokes_only_catalog_models_and_reads_prices() -> None:
-    app = _block(MAIN_TF, 'resource "aws_iam_role_policy" "app"')
-    invoke = re.search(r'Sid\s+= "InvokeCatalogModelsOnly"(.*?)\n      \}', app, re.S)
+    app = MAIN_TF[
+        MAIN_TF.index("app_policy_statements = [") : MAIN_TF.index(
+            'resource "aws_iam_role_policy" "app"'
+        )
+    ]
+    invoke = re.search(r'Sid\s+= "InvokeCatalogModelsOnly"(.*?)\n\s*\}', app, re.S)
     assert invoke is not None
     assert "Resource = local.catalog_model_arns" in invoke.group(1)
     assert "*" not in invoke.group(1)
-    pricing = re.search(r'Sid\s+= "ReadPublicPricesOnly"(.*?)\n      \}', app, re.S)
+    pricing = re.search(r'Sid\s+= "ReadPublicPricesOnly"(.*?)\n\s*\}', app, re.S)
     assert pricing is not None
     assert re.findall(r'"([\w-]+:\w+)"', pricing.group(1)) == ["pricing:GetProducts"]

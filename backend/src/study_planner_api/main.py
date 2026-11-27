@@ -23,6 +23,7 @@ from study_planner_api.admin_api import (
     admin_token_from,
     checked_admin_token,
 )
+from study_planner_api.agent_runtime import SESSION, learner_session
 from study_planner_api.course_material import CourseMaterialService
 from study_planner_api.course_material_backend import course_material_factory
 from study_planner_api.curricula import (
@@ -730,6 +731,17 @@ def create_app(
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type", "Authorization", "X-Learner-Id"],
     )
+
+    @application.middleware("http")
+    async def agent_session(request: Request, call_next: Any) -> Any:
+        """Slice 7: the learner's AgentCore Runtime session for this request's agent calls."""
+        learner = request.headers.get("x-learner-id")
+        token = SESSION.set(learner_session(learner) if learner else None)
+        try:
+            return await call_next(request)
+        finally:
+            SESSION.reset(token)
+
     application.state.repository = repository
     application.state.course_material = course_material
     application.state.learner_memory = learner_memory

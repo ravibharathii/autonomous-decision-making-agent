@@ -99,6 +99,19 @@ class CourseSearch:
         self.failed = False
         self.retrieved: dict[str, RetrievedChunk] = {}
 
+    @property
+    def subject_id(self) -> str:
+        return self._subject_id
+
+    def absorb(self, chunks: list[RetrievedChunk]) -> None:
+        """Passages retrieved elsewhere (Slice 7: in AgentCore Runtime), recorded as if searched
+        here; a material that keeps passages (the evaluation's recorder) is told too."""
+        for item in chunks:
+            self.retrieved[item.chunk_id] = item
+        remember = getattr(self._material, "remember", None)
+        if remember is not None:
+            remember(chunks)
+
     def __call__(self, query: str) -> list[RetrievedChunk]:
         self.searches += 1
         with tracer.start_as_current_span("retrieval.search") as span:

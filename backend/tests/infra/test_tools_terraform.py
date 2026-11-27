@@ -78,7 +78,11 @@ def test_the_lambda_role_may_only_search_our_knowledge_base_and_log() -> None:
 
 
 def test_the_app_may_invoke_this_gateway_but_no_longer_retrieve() -> None:
-    app = _block(MAIN_TF, 'resource "aws_iam_role_policy" "app"')
+    app = MAIN_TF[
+        MAIN_TF.index("app_policy_statements = [") : MAIN_TF.index(
+            'resource "aws_iam_role_policy" "app"'
+        )
+    ]
 
     assert "bedrock:Retrieve" not in app
     statement = re.search(r'Sid\s+= "InvokeToolGatewayOnly"(.*?)\}', app, re.S)

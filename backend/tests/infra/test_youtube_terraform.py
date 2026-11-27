@@ -72,6 +72,10 @@ def test_the_gateway_role_reads_only_this_key() -> None:
 
 
 def test_the_app_role_cannot_read_the_key() -> None:
-    app = _block(MAIN_TF, 'resource "aws_iam_role_policy" "app"')
+    app = MAIN_TF[
+        MAIN_TF.index("app_policy_statements = [") : MAIN_TF.index(
+            'resource "aws_iam_role_policy" "app"'
+        )
+    ]
 
     assert "GetResourceApiKey" not in app and "secretsmanager" not in app

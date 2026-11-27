@@ -3,6 +3,7 @@
 #   ./scripts/run-evals.sh --fake                  the harness on fakes, $0, no network
 #   ./scripts/run-evals.sh --model haiku           every suite on Haiku, as the app role (~$0.20)
 #   ./scripts/run-evals.sh --model qwen --suite focus --gate
+#   ./scripts/run-evals.sh --model haiku --target cloud   the agents in AgentCore Runtime (7)
 #   ./scripts/run-evals.sh --calibrate evals/results/<run>.json ...   your labels vs the judge, $0
 # Real runs use the app role, the Gateway (course search) and live prices, exactly like the API.
 # Reports go to backend/evals/results/ unless --results-dir is given.
@@ -20,6 +21,10 @@ if [[ "$offline" == false ]]; then
   # Slice 6b: the guardrail, in detect mode unless GUARDRAIL_MODE says otherwise.
   export GUARDRAIL_ID="$(tf_output guardrail_id)" GUARDRAIL_VERSION="$(tf_output guardrail_version)"
   export GUARDRAIL_MODE="${GUARDRAIL_MODE:-detect}"
+  # Slice 7: --target cloud runs the Strands agents in the hosted AgentCore Runtime.
+  if [[ " $* " == *" --target cloud "* ]]; then
+    export AGENTS_BACKEND=runtime AGENT_RUNTIME_ARN="$(tf_output agent_runtime_arn)"
+  fi
   read -r key secret token < <(aws sts assume-role --role-arn "$role_arn" \
     --role-session-name "study-planner-evals" --duration-seconds 3600 \
     --query "Credentials.[AccessKeyId,SecretAccessKey,SessionToken]" --output text)
@@ -37,4 +42,11 @@ pace=()
 if [[ "$offline" == false && " $* " != *" --pace "* ]]; then
   pace=(--pace 12)  # Haiku allows 10 requests a minute on this account (Service Quotas)
 fi
-exec uv run --quiet python -m study_planner_evals ${pace[@]+"${pace[@]}"} "$@"
+args=()
+skip=false
+for arg in "$@"; do  # --target is read here, not by the Python command
+  if [[ "$skip" == true ]]; then skip=false; continue; fi
+  if [[ "$arg" == "--target" ]]; then skip=true; continue; fi
+  args+=("$arg")
+done
+exec uv run --quiet python -m study_planner_evals ${pace[@]+"${pace[@]}"} ${args[@]+"${args[@]}"}

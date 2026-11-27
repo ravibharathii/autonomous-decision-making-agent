@@ -15,6 +15,8 @@
 #               GetWorkloadAccessToken and the token's secret are denied (only the gateway role,
 #               checked by infra tests, may). No value is ever printed. Cost: none.
 #   AC-09 (5f): the same for the YouTube key: its secret is denied to both roles. Cost: none.
+#   AC-04 (7):  the hosted API role may invoke only our runtime; the agents role has models but no
+#               data (IAM policy simulator: these roles trust only Lambda and AgentCore).
 #   AC-01 (6b): the app role may apply only our guardrail; another guardrail and the admin role
 #               are denied (one check of 20 characters, a fraction of a cent).
 set -euo pipefail
@@ -172,6 +174,35 @@ if [ "$decision" = "implicitDeny" ]; then
 else
   echo "FAIL  app: apply another guardrail: $decision"; failures=$((failures + 1))
 fi
+# Slice 7: the hosted roles can only be assumed by Lambda and AgentCore, so the simulator checks
+# them (as the owner, before switching roles).
+simulate() {  # role-arn action resource expected label
+  local got
+  got="$(aws iam simulate-principal-policy --policy-source-arn "$1" --action-names "$2" \
+    --resource-arns "$3" --query "EvaluationResults[0].EvalDecision" --output text)"
+  if [ "$got" = "$4" ]; then
+    echo "PASS  $5: $got (IAM policy simulator)"
+  else
+    echo "FAIL  $5: $got"; failures=$((failures + 1))
+  fi
+}
+api_role="arn:aws:iam::$account:role/study-planner-api"
+agents_role="arn:aws:iam::$account:role/study-planner-agents"
+runtime_arn="$(tf_output agent_runtime_arn)"
+table_arn="arn:aws:dynamodb:$region:$account:table/study-planner"
+haiku_profile="arn:aws:bedrock:$region:$account:inference-profile/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+other_runtime="arn:aws:bedrock-agentcore:$region:$account:runtime/someone_else-abcdefghij"
+simulate "$api_role" bedrock-agentcore:InvokeAgentRuntime "$runtime_arn" allowed \
+  "api: invoke our agent runtime"
+simulate "$api_role" bedrock-agentcore:InvokeAgentRuntime "$other_runtime" implicitDeny \
+  "api: invoke another agent runtime"
+simulate "$api_role" dynamodb:PutItem "$table_arn" allowed "api: write its plan table"
+simulate "$agents_role" bedrock:InvokeModel "$haiku_profile" allowed "agents: invoke a catalog model"
+simulate "$agents_role" dynamodb:GetItem "$table_arn" implicitDeny "agents: read the plan table"
+simulate "$agents_role" bedrock:ApplyGuardrail "$other_guardrail" implicitDeny \
+  "agents: apply a guardrail"
+simulate "$agents_role" bedrock-agentcore:InvokeAgentRuntime "$runtime_arn" implicitDeny \
+  "agents: invoke an agent runtime"
 use_role "$app_role"
 expect_allowed "app: apply the Study Planner guardrail" \
   apply_guardrail "$guardrail_id" "$guardrail_version"

@@ -77,7 +77,11 @@ def test_grounding_is_scored_in_shadow_and_a_version_is_published() -> None:
 
 
 def test_the_app_role_may_apply_only_this_guardrail_and_its_profile() -> None:
-    policy = _block(MAIN_TF, 'resource "aws_iam_role_policy" "app"')
+    policy = MAIN_TF[
+        MAIN_TF.index("app_policy_statements = [") : MAIN_TF.index(
+            'resource "aws_iam_role_policy" "app"'
+        )
+    ]
     statement = _block(policy, 'Sid      = "ApplyStudyPlannerGuardrailOnly"')
     assert 'Action   = ["bedrock:ApplyGuardrail"]' in statement
     assert "aws_bedrock_guardrail.study_planner.guardrail_arn" in statement

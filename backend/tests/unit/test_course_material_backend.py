@@ -111,7 +111,9 @@ def test_aws_backend_lists_every_missing_setting() -> None:
 
 
 def test_unknown_backend_stops_startup() -> None:
-    with pytest.raises(CourseMaterialConfigurationError, match="must be local or aws; got 's3'"):
+    with pytest.raises(
+        CourseMaterialConfigurationError, match="must be local, aws or gateway; got 's3'"
+    ):
         course_material_factory(
             {"COURSE_MATERIAL_BACKEND": "s3"}, make_table=lambda: "table", make_tools=lambda: TOOLS
         )

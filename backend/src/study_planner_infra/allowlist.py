@@ -37,6 +37,9 @@ ALLOWED = frozenset(
         "aws_bedrockagentcore_api_key_credential_provider",
         "aws_bedrock_guardrail",  # Slice 6b: billed per check, nothing idle
         "aws_bedrock_guardrail_version",
+        "aws_lambda_function_url",  # Slice 7: billed through the function's requests
+        "aws_bedrockagentcore_agent_runtime",  # per active second; idle sessions end
+        "aws_s3_object",  # the deploy artifact: storage only
     }
 )
 

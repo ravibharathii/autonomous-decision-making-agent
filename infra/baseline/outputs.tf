@@ -71,3 +71,13 @@ output "guardrail_version" {
   description = "The guardrail's published version, for GUARDRAIL_VERSION."
   value       = aws_bedrock_guardrail_version.study_planner.version
 }
+
+output "api_url" {
+  description = "The hosted API's function URL (Slice 7): IAM auth, reach it through scripts/cloud-proxy.sh."
+  value       = aws_lambda_function_url.api.function_url
+}
+
+output "agent_runtime_arn" {
+  description = "The agents' AgentCore Runtime (Slice 7)."
+  value       = aws_bedrockagentcore_agent_runtime.agents.agent_runtime_arn
+}

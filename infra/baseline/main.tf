@@ -67,75 +67,80 @@ resource "aws_iam_role" "app" {
   })
 }
 
+# The local app role's rights; the hosted API's role (Slice 7, hosting.tf) gets the same.
+locals {
+  app_policy_statements = [
+    {
+      # Slice 5c: every model in backend/src/study_planner_api/model_catalog.json (models.tf).
+      Sid      = "InvokeCatalogModelsOnly"
+      Effect   = "Allow"
+      Action   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+      Resource = local.catalog_model_arns
+    },
+    {
+      # Slice 5c: public Bedrock prices for the model dropdown. GetProducts has no resources.
+      Sid      = "ReadPublicPricesOnly"
+      Effect   = "Allow"
+      Action   = ["pricing:GetProducts"]
+      Resource = "*"
+    },
+    {
+      Sid      = "PlanTableOnly"
+      Effect   = "Allow"
+      Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query", "dynamodb:ConditionCheckItem", "dynamodb:DescribeTable"]
+      Resource = aws_dynamodb_table.plans.arn
+    },
+    {
+      Sid      = "QueryPlanTableIndexesOnly"
+      Effect   = "Allow"
+      Action   = ["dynamodb:Query"]
+      Resource = "${aws_dynamodb_table.plans.arn}/index/*"
+    },
+    {
+      # Slice 5a: course search and What's New only through the tool Gateway (no Retrieve).
+      Sid      = "InvokeToolGatewayOnly"
+      Effect   = "Allow"
+      Action   = ["bedrock-agentcore:InvokeGateway"]
+      Resource = aws_bedrockagentcore_gateway.tools.gateway_arn
+    },
+    {
+      Sid    = "LearnerMemoryDataOnly"
+      Effect = "Allow"
+      Action = [
+        "bedrock-agentcore:CreateEvent",
+        "bedrock-agentcore:ListEvents",
+        "bedrock-agentcore:DeleteEvent",
+        "bedrock-agentcore:ListSessions",
+        "bedrock-agentcore:RetrieveMemoryRecords",
+        "bedrock-agentcore:ListMemoryRecords",
+        "bedrock-agentcore:BatchDeleteMemoryRecords",
+      ]
+      Resource = aws_bedrockagentcore_memory.learners.arn
+    },
+    {
+      # Slice 6b: ApplyGuardrail on our guardrail only, through the US profile's Regions.
+      Sid      = "ApplyStudyPlannerGuardrailOnly"
+      Effect   = "Allow"
+      Action   = ["bedrock:ApplyGuardrail"]
+      Resource = concat([aws_bedrock_guardrail.study_planner.guardrail_arn], local.guardrail_profile_destination_arns)
+    },
+    {
+      Sid      = "ExportSpans"
+      Effect   = "Allow"
+      Action   = ["xray:PutSpans", "xray:PutTraceSegments"]
+      Resource = "*"
+    }
+  ]
+}
+
 resource "aws_iam_role_policy" "app" {
   #checkov:skip=CKV_AWS_290:X-Ray span upload actions do not support resource-level permissions.
   #checkov:skip=CKV_AWS_355:X-Ray span upload actions do not support resource-level permissions.
   name = "study-planner-app"
   role = aws_iam_role.app.id
   policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        # Slice 5c: every model in backend/src/study_planner_api/model_catalog.json (models.tf).
-        Sid      = "InvokeCatalogModelsOnly"
-        Effect   = "Allow"
-        Action   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
-        Resource = local.catalog_model_arns
-      },
-      {
-        # Slice 5c: public Bedrock prices for the model dropdown. GetProducts has no resources.
-        Sid      = "ReadPublicPricesOnly"
-        Effect   = "Allow"
-        Action   = ["pricing:GetProducts"]
-        Resource = "*"
-      },
-      {
-        Sid      = "PlanTableOnly"
-        Effect   = "Allow"
-        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query", "dynamodb:ConditionCheckItem", "dynamodb:DescribeTable"]
-        Resource = aws_dynamodb_table.plans.arn
-      },
-      {
-        Sid      = "QueryPlanTableIndexesOnly"
-        Effect   = "Allow"
-        Action   = ["dynamodb:Query"]
-        Resource = "${aws_dynamodb_table.plans.arn}/index/*"
-      },
-      {
-        # Slice 5a: course search and What's New only through the tool Gateway (no Retrieve).
-        Sid      = "InvokeToolGatewayOnly"
-        Effect   = "Allow"
-        Action   = ["bedrock-agentcore:InvokeGateway"]
-        Resource = aws_bedrockagentcore_gateway.tools.gateway_arn
-      },
-      {
-        Sid    = "LearnerMemoryDataOnly"
-        Effect = "Allow"
-        Action = [
-          "bedrock-agentcore:CreateEvent",
-          "bedrock-agentcore:ListEvents",
-          "bedrock-agentcore:DeleteEvent",
-          "bedrock-agentcore:ListSessions",
-          "bedrock-agentcore:RetrieveMemoryRecords",
-          "bedrock-agentcore:ListMemoryRecords",
-          "bedrock-agentcore:BatchDeleteMemoryRecords",
-        ]
-        Resource = aws_bedrockagentcore_memory.learners.arn
-      },
-      {
-        # Slice 6b: ApplyGuardrail on our guardrail only, through the US profile's Regions.
-        Sid      = "ApplyStudyPlannerGuardrailOnly"
-        Effect   = "Allow"
-        Action   = ["bedrock:ApplyGuardrail"]
-        Resource = concat([aws_bedrock_guardrail.study_planner.guardrail_arn], local.guardrail_profile_destination_arns)
-      },
-      {
-        Sid      = "ExportSpans"
-        Effect   = "Allow"
-        Action   = ["xray:PutSpans", "xray:PutTraceSegments"]
-        Resource = "*"
-      }
-    ]
+    Version   = "2012-10-17"
+    Statement = concat(local.app_policy_statements, [local.invoke_agent_runtime_statement])
   })
 }
 

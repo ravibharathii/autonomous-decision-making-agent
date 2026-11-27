@@ -34,3 +34,4 @@ infra/baseline/build/
 frontend/.vitest/
 # Slice 5f: the YouTube Data API key, read into TF_VAR_youtube_api_key by the Makefile
 .env.youtube
+/build/
