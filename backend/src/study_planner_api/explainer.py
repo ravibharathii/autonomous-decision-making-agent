@@ -21,6 +21,7 @@ from study_planner_api.domain import (
     PlanActivity,
     StudyPlan,
 )
+from study_planner_api.guardrail import OFF, Guard, Verdict
 
 PROMPT_VERSION = "plan_explainer_v5"
 # Slice 5e: generated subjects have no approved material, so the explainer has no tools.
@@ -272,10 +273,12 @@ def explain_plan(
     material: Searcher | None,
     revision_reason: str | None = None,
     tools: ToolGateway | None = None,
+    guard: Guard = OFF,
 ) -> StudyPlan:
     """Return an agent-explained plan, or the baseline plan labelled with a fallback reason.
 
-    With no material (Slice 5e, a generated subject) the explainer has no tools at all."""
+    With no material (Slice 5e, a generated subject) the explainer has no tools at all. Each
+    explanation is checked by the guardrail before it is kept (Slice 6b)."""
     attributes = {
         "gen_ai.provider.name": explainer.provider,
         "gen_ai.request.model": explainer.model_id,
@@ -283,7 +286,7 @@ def explain_plan(
     }
     with tracer.start_as_current_span("plan.explain", attributes=attributes):
         explained = _explain(
-            plan, curriculum, explainer, timeout_seconds, material, revision_reason, tools
+            plan, curriculum, explainer, timeout_seconds, material, revision_reason, tools, guard
         )
         with tracer.start_as_current_span("plan.validate") as span:
             generation = explained.generation
@@ -315,6 +318,7 @@ def _explain(
     material: Searcher | None,
     revision_reason: str | None,
     tools: ToolGateway | None,
+    guard: Guard,
 ) -> StudyPlan:
     search = CourseSearch(material, plan.subject_id) if material is not None else None
     updates = UpdatesLookup(tools) if tools is not None and search is not None else None
@@ -409,4 +413,52 @@ def _explain(
             plan.activities, result.explanation.activities, minutes, strict=True
         )
     )
+    verdicts = _guarded(activities, result.explanation.activities, search, plan.goal, guard)
+    if any(verdict.blocked for verdict in verdicts):
+        reason = "guardrail_blocked"
+        logger.warning(
+            "explainer_fallback correlation_id=%s provider=%s model_id=%s reason=%s",
+            plan.correlation_id,
+            explainer.provider,
+            explainer.model_id,
+            reason,
+        )
+        return replace(plan, generation=metadata("baseline"))
+    if verdicts:
+        activities = tuple(
+            replace(activity, explanation=verdict.text)
+            for activity, verdict in zip(activities, verdicts, strict=True)
+        )
     return replace(plan, activities=activities, generation=metadata("agent"))
+
+
+GUARD_WORKERS = 4
+
+
+def _guarded(
+    activities: tuple[PlanActivity, ...],
+    items: list[ActivityExplanation],
+    search: CourseSearch | None,
+    goal: str,
+    guard: Guard,
+) -> list[Verdict]:
+    """Each explanation through the output guardrail, a few at a time; grounding against its
+    own cited passages and the goal, in shadow (Slice 6b, D4)."""
+    if guard.mode == "off":
+        return []
+
+    def one(activity: PlanActivity, item: ActivityExplanation) -> Verdict:
+        cited = dict.fromkeys(item.citations or []) if search is not None else {}
+        passages = [search.retrieved[chunk_id].text for chunk_id in cited] if search else []
+        source = "\n\n".join(passages) or None
+        return guard.check(
+            "plan.explanation",
+            "OUTPUT",
+            activity.explanation or "",
+            grounding_source=source,
+            query=goal if source else None,
+        )
+
+    contexts = [contextvars.copy_context() for _ in activities]  # spans join this trace
+    with ThreadPoolExecutor(max_workers=GUARD_WORKERS) as pool:
+        return list(pool.map(lambda c, a, i: c.run(one, a, i), contexts, activities, items))

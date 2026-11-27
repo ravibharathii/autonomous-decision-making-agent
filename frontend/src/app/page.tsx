@@ -176,7 +176,13 @@ function NextActivityPanel({ plan }: { plan: Plan }) {
       .then(({ remembered }) =>
         setThanks(remembered ? "Thanks, I'll remember that." : "Thanks. That could not be saved right now.")
       )
-      .catch(() => setError("Your reaction could not be sent. Please try again."))
+      .catch((failure: unknown) =>
+        setError(
+          failure instanceof PlanRefusedError
+            ? failure.message
+            : "Your reaction could not be sent. Please try again."
+        )
+      )
       .finally(() => setSending(false));
   }
 

@@ -244,3 +244,12 @@ def test_an_api_key_provider_whose_key_would_be_stored_in_state_fails() -> None:
         "aws_bedrockagentcore_api_key_credential_provider.this: API keys must be set with the"
         " write-only api_key_wo, never api_key (it is kept in state)"
     ]
+
+
+def test_a_guardrail_and_its_version_pass_they_bill_only_per_check() -> None:
+    # Slice 6b: Bedrock Guardrails cost nothing idle; ApplyGuardrail is billed per 1,000
+    # characters checked.
+    assert (
+        check_plan(plan(change("aws_bedrock_guardrail"), change("aws_bedrock_guardrail_version")))
+        == []
+    )

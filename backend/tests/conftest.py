@@ -15,6 +15,9 @@ for _name in (
     "LEARNER_MEMORY_BACKEND",
     "TOOLS_BACKEND",
     "GATEWAY_URL",
+    "GUARDRAIL_MODE",
+    "GUARDRAIL_ID",
+    "GUARDRAIL_VERSION",
 ):
     os.environ.pop(_name, None)
 # Local course material defaults to a fresh empty folder, never the developer's own material.

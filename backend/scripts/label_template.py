@@ -105,12 +105,13 @@ def main(report_paths: list[str]) -> None:
         judged = judged[:PER_SUITE]
         path = LABELS / f"{suite}_v1.json"
         existing = json.loads(path.read_text())["cases"] if path.exists() else {}
-        path.write_text(
-            json.dumps(
-                {"cases": {c["case_id"]: existing.get(c["case_id"]) for c in judged}}, indent=2
-            )
-            + "\n"
-        )
+        answers_from = [
+            report["meta"]["run_id"]
+            for report in reports
+            if judged and judged[0] in report["cases"]
+        ]
+        cases = {c["case_id"]: existing.get(c["case_id"]) for c in judged}
+        path.write_text(json.dumps({"answers_from": answers_from, "cases": cases}, indent=2) + "\n")
         lines += [f"## {suite} ({len(judged)} cases)", "", "**Scale (the rubric):**", ""]
         lines += scale(suite) + [""]
         for case in judged:

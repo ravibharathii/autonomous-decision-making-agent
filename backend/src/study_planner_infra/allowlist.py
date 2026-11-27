@@ -35,6 +35,8 @@ ALLOWED = frozenset(
         "aws_bedrockagentcore_gateway_target",
         "aws_lambda_function",
         "aws_bedrockagentcore_api_key_credential_provider",
+        "aws_bedrock_guardrail",  # Slice 6b: billed per check, nothing idle
+        "aws_bedrock_guardrail_version",
     }
 )
 

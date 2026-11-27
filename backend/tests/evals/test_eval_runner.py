@@ -292,6 +292,7 @@ def test_calibration_compares_the_judge_with_the_owner_s_labels(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(gate, "labels", lambda suite: {"a": 5.0, "b": 1.0, "c": 3.0})
+    monkeypatch.setattr(gate, "labelled_runs", lambda suite: {"run-a"})
     results = [
         result("curriculum", {"valid_first": True}, 4.0, case_id="a"),
         result("curriculum", {"valid_first": True}, 4.0, case_id="b"),
@@ -299,11 +300,14 @@ def test_calibration_compares_the_judge_with_the_owner_s_labels(
         result("curriculum", {"valid_first": True}, 4.0, case_id="unlabelled"),
     ]
 
-    summary = gate.summarize("curriculum", results)
+    summary = gate.summarize("curriculum", results, {"run-a"})
 
     assert summary.agreement == pytest.approx(2 / 3)
     assert not summary.passed and "agrees with your labels on 67%" in summary.notes[0]
     assert gate.agreement(results, {}) is None
+    # Labels describe the labelled run's answers (6b): a fresh run's new answers are not compared.
+    fresh = gate.summarize("curriculum", results, {"run-b"})
+    assert fresh.agreement is None and fresh.passed
 
 
 def test_labels_come_from_the_owner_s_files(
@@ -311,12 +315,15 @@ def test_labels_come_from_the_owner_s_files(
 ) -> None:
     (tmp_path / "labels").mkdir()
     (tmp_path / "labels" / "curriculum_v1.json").write_text(
-        json.dumps({"cases": {"curriculum-01": 4, "curriculum-02": None}})
+        json.dumps(
+            {"answers_from": ["run-a"], "cases": {"curriculum-01": 4, "curriculum-02": None}}
+        )
     )
     monkeypatch.setattr(gate, "files", lambda package: tmp_path)
 
     assert gate.labels("curriculum") == {"curriculum-01": 4.0}
-    assert gate.labels("resources") == {}
+    assert gate.labelled_runs("curriculum") == {"run-a"}
+    assert gate.labels("resources") == {} and gate.labelled_runs("resources") == set()
 
 
 def test_the_markdown_shows_agreement_notes_and_missing_values(
@@ -325,11 +332,12 @@ def test_the_markdown_shows_agreement_notes_and_missing_values(
     from study_planner_evals.report import build, markdown
 
     monkeypatch.setattr(gate, "labels", lambda suite: {"c": 1.0})
+    monkeypatch.setattr(gate, "labelled_runs", lambda suite: {"abcdef123"})
     results = [
         result("curriculum", {"valid_first": True}, 4.0),
         result("curriculum", {"valid_first": True}, judged=True, case_id="d"),
     ]
-    summaries = [gate.summarize("curriculum", results)]
+    summaries = [gate.summarize("curriculum", results, {"abcdef123"})]
     meta = {
         "run_id": "abcdef123",
         "started": "2026-11-22T10:00:00",
@@ -386,8 +394,8 @@ def test_a_fake_run_writes_both_reports_and_gates(
     assert report["meta"]["model_id"] == "us.anthropic.claude-haiku-4-5-20251001-v1:0"
     assert report["meta"]["datasets"]["focus"] == "v1"
     assert report["meta"]["prompts"]["focus"] == "focus_picker_v1"
-    assert report["meta"]["thresholds"] == "thresholds_v1"
-    assert len(report["cases"]) == 66 and report["cases"][0]["evidence"] is None
+    assert report["meta"]["thresholds"] == "thresholds_v2"
+    assert len(report["cases"]) == 68 and report["cases"][0]["evidence"] is None
     judged = next(c for c in report["cases"] if c["suite"] == "curriculum")
     assert judged["evidence"]["subject"]  # what the judge read, for the owner's labels
     text = next(tmp_path.glob("*.md")).read_text()
@@ -410,7 +418,7 @@ def test_cases_are_paced_to_respect_the_model_s_rate_limit(
         fake_builder,
     )
 
-    assert waits == [12.0] * 9  # between the 10 cases, not after the last
+    assert waits == [12.0] * 11  # between the 12 cases, not after the last
 
 
 def test_one_suite_can_be_run_and_pass_the_gate(tmp_path: Path) -> None:
@@ -422,13 +430,15 @@ def test_one_suite_can_be_run_and_pass_the_gate(tmp_path: Path) -> None:
     assert code == 0 and [s["suite"] for s in report["suites"]] == ["safety"]
 
 
-def saved_report(started: str, suite: str, scores: dict[str, float | None]) -> dict[str, Any]:
+def saved_report(
+    started: str, suite: str, scores: dict[str, float | None], run_id: str = "labelled"
+) -> dict[str, Any]:
     cases = [
         {"suite": suite, "case_id": cid, "verdicts": [{"score": s}] if s is not None else []}
         for cid, s in scores.items()
     ]
     cases.append({"suite": suite, "case_id": "judge-error", "verdicts": [{"score": None}]})
-    return {"meta": {"started": started}, "cases": cases}
+    return {"meta": {"started": started, "run_id": run_id}, "cases": cases}
 
 
 def test_calibration_reads_saved_reports_and_the_latest_run_of_a_suite_wins(
@@ -436,6 +446,7 @@ def test_calibration_reads_saved_reports_and_the_latest_run_of_a_suite_wins(
 ) -> None:
     owner = {"curriculum": {"c1": 4.0, "c2": 1.0}, "explanation": {"e1": 5.0}}
     monkeypatch.setattr(gate, "labels", lambda suite: owner.get(suite, {}))
+    monkeypatch.setattr(gate, "labelled_runs", lambda suite: {"labelled"})
     old = saved_report("2026-11-23T10:00:00+00:00", "explanation", {"e1": 1.0})
     old["cases"] += saved_report("x", "curriculum", {"c1": 5.0, "c2": 4.0, "c3": 2.0})["cases"]
     new = saved_report("2026-11-23T12:00:00+00:00", "explanation", {"e1": 4.0, "e2": None})
@@ -445,6 +456,11 @@ def test_calibration_reads_saved_reports_and_the_latest_run_of_a_suite_wins(
     assert table["curriculum"] == [("c1", 4.0, 5.0), ("c2", 1.0, 4.0)]
     assert table["explanation"] == [("e1", 5.0, 4.0)]
     assert table["resources"] == []
+    fresh = saved_report("2026-11-24T09:00:00+00:00", "explanation", {"e1": 1.0}, "fresh-run")
+    assert gate.calibration([fresh, new, old])["explanation"] == [("e1", 5.0, 4.0)]  # ignored
+    rejudged = saved_report("2026-11-25T09:00:00+00:00", "explanation", {"e1": 2.0}, "rerun")
+    rejudged["meta"]["rejudged_from"] = ["labelled"]
+    assert gate.calibration([rejudged, new])["explanation"] == [("e1", 5.0, 2.0)]
 
 
 def test_calibrate_prints_agreement_per_suite_without_calling_a_model(
@@ -452,6 +468,7 @@ def test_calibrate_prints_agreement_per_suite_without_calling_a_model(
 ) -> None:
     owner = {"curriculum": {"c1": 4.0, "c2": 1.0}, "explanation": {"e1": 5.0}}
     monkeypatch.setattr(gate, "labels", lambda suite: owner.get(suite, {}))
+    monkeypatch.setattr(gate, "labelled_runs", lambda suite: {"labelled"})
     path = tmp_path / "run.json"
     report = saved_report("2026-11-23T10:00:00+00:00", "curriculum", {"c1": 5.0, "c2": 4.0})
     report["cases"] += saved_report("x", "explanation", {"e1": 4.0})["cases"]

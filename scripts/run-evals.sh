@@ -17,6 +17,9 @@ if [[ "$offline" == false ]]; then
   role_arn="$(tf_output app_role_arn)"
   export GATEWAY_URL="$(tf_output gateway_url)"
   export KNOWLEDGE_BASE_ID="$(tf_output knowledge_base_id)"
+  # Slice 6b: the guardrail, in detect mode unless GUARDRAIL_MODE says otherwise.
+  export GUARDRAIL_ID="$(tf_output guardrail_id)" GUARDRAIL_VERSION="$(tf_output guardrail_version)"
+  export GUARDRAIL_MODE="${GUARDRAIL_MODE:-detect}"
   read -r key secret token < <(aws sts assume-role --role-arn "$role_arn" \
     --role-session-name "study-planner-evals" --duration-seconds 3600 \
     --query "Credentials.[AccessKeyId,SecretAccessKey,SessionToken]" --output text)

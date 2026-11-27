@@ -42,6 +42,8 @@ case "${1:---fake}" in
     AGENTCORE_MEMORY_ID="$(tf_output learner_memory_id)"
     GATEWAY_URL="$(tf_output gateway_url)"
     STUDY_LOG_REPOSITORY="$(tf_output github_repository)"
+    GUARDRAIL_ID="$(tf_output guardrail_id)"  # Slice 6b
+    GUARDRAIL_VERSION="$(tf_output guardrail_version)"
     # Assume both roles with the owner's credentials before exporting either.
     # Admin actions (uploads, ingestion) use a second, separate role (Slice 3b, AC-02).
     read -r admin_key admin_secret admin_token < <(aws sts assume-role \
@@ -68,6 +70,9 @@ case "${1:---fake}" in
     export LEARNER_MEMORY_BACKEND=agentcore AGENTCORE_MEMORY_ID
     export TOOLS_BACKEND=gateway GATEWAY_URL STUDY_LOG_REPOSITORY
     export PRICES_BACKEND=aws  # Slice 5c: live Bedrock prices for the model dropdown
+    # Slice 6b: Bedrock Guardrails at the edges; enforce blocks and masks, detect only records.
+    # Enforced since the detect-mode evaluation flagged 0 of the benign cases (D3).
+    export GUARDRAIL_ID GUARDRAIL_VERSION GUARDRAIL_MODE="${GUARDRAIL_MODE:-enforce}"
     echo "Assumed $role_arn until $(date -v+1H '+%H:%M' 2>/dev/null || date -d '+1 hour' '+%H:%M')"
     ;;
   *)
@@ -79,6 +84,7 @@ esac
 export OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:4318"
 export OTEL_SEMCONV_STABILITY_OPT_IN="gen_ai_latest_experimental,gen_ai_span_attributes_only"
 export TRACE_CONTENT="${TRACE_CONTENT:-true}"
+echo "Guardrail: ${GUARDRAIL_MODE:-off}"
 echo "Model: ${MODEL_PROVIDER} | data: ${DATA_BACKEND} | course material: ${COURSE_MATERIAL_BACKEND} | memory: ${LEARNER_MEMORY_BACKEND} | tools: ${TOOLS_BACKEND}"
 echo "Traces: ${COLLECTOR_MODE} (content ${TRACE_CONTENT}) | admin: http://127.0.0.1:3000/admin"
 

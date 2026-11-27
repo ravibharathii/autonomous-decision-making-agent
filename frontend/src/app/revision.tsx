@@ -5,6 +5,7 @@ import { FormEvent, useState } from "react";
 import {
   listVersions,
   PlanConflictError,
+  PlanRefusedError,
   revisePlan,
   type ConstraintChange,
   type Plan,
@@ -79,6 +80,8 @@ export function RevisePanel({
       .catch((failure: unknown) => {
         if (failure instanceof PlanConflictError) {
           setConflict(failure.message);
+        } else if (failure instanceof PlanRefusedError) {
+          setError(failure.message);
         } else {
           setError("The plan could not be revised. Please try again.");
         }

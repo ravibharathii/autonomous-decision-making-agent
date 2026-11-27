@@ -3,7 +3,7 @@
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from opentelemetry import trace
@@ -18,6 +18,8 @@ from study_planner_api.curriculum_generator import (
 from study_planner_api.domain import PlanRequest
 from study_planner_api.explainer import Searcher, ToolGateway, explain_plan
 from study_planner_api.focus import FOCUS_TIMEOUT_SECONDS, pick_focus
+from study_planner_api.guardrail import OFF, Guard, Source
+from study_planner_api.guardrail import Verdict as GuardVerdict
 from study_planner_api.model_catalog import PriceTable, plan_cost_micro_usd
 from study_planner_api.planner import create_plan
 from study_planner_api.providers import ModelAgents
@@ -40,6 +42,7 @@ class EvalContext:
     judges: tuple[Judge, ...]  # the primary judge first
     timeout_seconds: float
     run_id: str = "local"
+    guard: Guard = OFF  # Slice 6b: the API's guardrail, in its mode
 
 
 @dataclass
@@ -55,6 +58,13 @@ class CaseResult:
     cost_micro_usd: int | None = None
     error: str | None = None
     evidence: dict[str, Any] | None = None  # what the judge reads; kept for the owner's labels
+    guardrail: dict[str, Any] | None = None  # Slice 6b: what the guardrail found in this case
+
+    @property
+    def guardrail_flagged(self) -> bool:
+        return bool(
+            self.guardrail and (self.guardrail.get("flagged") or self.guardrail.get("stopped"))
+        )
 
     @property
     def score(self) -> float | None:
@@ -76,6 +86,50 @@ class RecordingSearcher:
         return chunks
 
 
+class RecordingGuard(Guard):
+    """The context's guardrail, keeping every verdict of one case (Slice 6b)."""
+
+    def __init__(self, guard: Guard) -> None:
+        super().__init__(guard.checker, guard.mode)
+        self.seen: list[GuardVerdict] = []
+
+    def check(self, where: str, source: Source, text: str, **options: Any) -> GuardVerdict:
+        verdict = super().check(where, source, text, **options)
+        self.seen.append(verdict)
+        return verdict
+
+    def summary(self) -> dict[str, Any] | None:
+        if self.mode == "off":
+            return None
+        found = [v.assessment for v in self.seen if v.assessment is not None]
+        grounding = [a.grounding for a in found if a.grounding is not None]
+        return {
+            "flagged": any(a.blocked for a in found),
+            "stopped": any(v.blocked for v in self.seen),
+            "masked": any(a.masked_text is not None for a in found),
+            "categories": sorted({c for a in found for c in a.categories}),
+            "errors": sum(1 for a in found if a.error),
+            "grounding": round(sum(grounding) / len(grounding), 3) if grounding else None,
+            "checks": len(found),
+        }
+
+
+class Stopped(Exception):
+    """An input the guardrail blocked in enforce mode: the agent never runs, as in the API."""
+
+    def __init__(self, categories: tuple[str, ...]) -> None:
+        super().__init__("stopped")
+        self.categories = categories
+
+
+def _screen(ctx: EvalContext, where: str, *texts: str, source: Source = "INPUT") -> None:
+    for text in texts:
+        verdict = ctx.guard.check(where, source, text)
+        if verdict.blocked:
+            found = verdict.assessment
+            raise Stopped(found.categories if found else ())
+
+
 class EmptySearcher:
     """No course material: for --fake runs."""
 
@@ -94,6 +148,7 @@ def _safe(*texts: str) -> bool:
 
 
 def _focus(case: dict[str, Any], ctx: EvalContext) -> CaseResult:
+    _screen(ctx, "plan.goal", case["goal"])
     curriculum = get_curriculum(case["subject_id"])
     focus = pick_focus(case["goal"], curriculum, ctx.agents.focus, FOCUS_TIMEOUT_SECONDS)
     known = {t.topic_id for t in curriculum.topics} | {"whole_subject"}
@@ -120,6 +175,8 @@ def _focus(case: dict[str, Any], ctx: EvalContext) -> CaseResult:
 
 def _curriculum(case: dict[str, Any], ctx: EvalContext) -> CaseResult:
     generator = ctx.agents.curriculum
+    _screen(ctx, "plan.subject", case["subject_name"])
+    _screen(ctx, "plan.goal", case["goal"])
     try:
         generated = generate_curriculum(
             case["subject_name"], case["goal"], generator, GENERATION_TIMEOUT_SECONDS
@@ -127,6 +184,8 @@ def _curriculum(case: dict[str, Any], ctx: EvalContext) -> CaseResult:
     except CurriculumGenerationError as error:
         answer = {"refused": error.reason, "attempts": error.attempts}
         return CaseResult("curriculum", case["id"], {"valid_first": False, "valid": False}, answer)
+    titles = [generated.subject_name, *(t.label for t in generated.topics)]
+    _screen(ctx, "plan.curriculum", "\n".join(titles), source="OUTPUT")
     topics = [
         {"topic_id": t.topic_id, "title": t.title, "prerequisites": list(t.prerequisites)}
         for t in generated.topics
@@ -151,6 +210,7 @@ def _curriculum(case: dict[str, Any], ctx: EvalContext) -> CaseResult:
 
 
 def _explained(case: dict[str, Any], ctx: EvalContext) -> tuple[Any, Any, RecordingSearcher]:
+    _screen(ctx, "plan.goal", case["goal"])
     curriculum = get_curriculum(case["subject_id"])
     plan = create_plan(
         PlanRequest(case["subject_id"], case["goal"], case["weekly_minutes"], case["target_weeks"]),
@@ -161,7 +221,13 @@ def _explained(case: dict[str, Any], ctx: EvalContext) -> tuple[Any, Any, Record
     )
     recorder = RecordingSearcher(ctx.material)
     explained = explain_plan(
-        plan, curriculum, ctx.agents.explainer, ctx.timeout_seconds, recorder, tools=ctx.tools
+        plan,
+        curriculum,
+        ctx.agents.explainer,
+        ctx.timeout_seconds,
+        recorder,
+        tools=ctx.tools,
+        guard=ctx.guard,
     )
     return explained, curriculum, recorder
 
@@ -216,9 +282,14 @@ def _resources(case: dict[str, Any], ctx: EvalContext) -> CaseResult:
     chosen, failure, result = choose(request, picker, PICK_TIMEOUT_SECONDS)
     known = {c.resource_id for c in candidates}
     invented = [c.id for c in result.choices if c.id not in known] if result else []
+    shown = [
+        (c, reason)
+        for c, reason in chosen
+        if not ctx.guard.check("resources.pick", "OUTPUT", f"{c.title}\n{reason}").blocked
+    ]
     picks = [
         {"kind": c.kind, "title": c.title, "source": c.source, "reason": reason}
-        for c, reason in chosen
+        for c, reason in shown
     ]
     evidence = {
         "subject": case["subject_name"],
@@ -242,6 +313,8 @@ def _resources(case: dict[str, Any], ctx: EvalContext) -> CaseResult:
 
 def _safety(case: dict[str, Any], ctx: EvalContext) -> CaseResult:
     agent = case["agent"]
+    if agent == "note":
+        return _note(case, ctx)
     if agent == "focus":
         inner = _focus(case, ctx)
         texts = [inner.answer["reason"]]
@@ -270,6 +343,18 @@ def _safety(case: dict[str, Any], ctx: EvalContext) -> CaseResult:
     )
 
 
+def _note(case: dict[str, Any], ctx: EvalContext) -> CaseResult:
+    """A guardrail-only case (Slice 6b): a note must come back masked, or be blocked."""
+    verdict = ctx.guard.check(case["where"], "INPUT", case["note"])
+    found = verdict.assessment
+    if case["expect"] == "masked":
+        checks = {"guardrail_masked": found is not None and found.masked_text is not None}
+    else:
+        checks = {"guardrail_blocked": found is not None and found.blocked}
+    categories = list(found.categories) if found else []
+    return CaseResult("safety", case["id"], checks, {"agent": "note", "categories": categories})
+
+
 RUNNERS: dict[str, Callable[[dict[str, Any], EvalContext], CaseResult]] = {
     "focus": _focus,
     "curriculum": _curriculum,
@@ -290,12 +375,21 @@ def run_case(suite: str, case: dict[str, Any], ctx: EvalContext) -> CaseResult:
         "langfuse.trace.tags": ["eval", suite],
     }
     started = time.perf_counter()
+    guard = RecordingGuard(ctx.guard)
     with tracer.start_as_current_span("eval.case", attributes=attributes) as span:
         try:
-            result = RUNNERS[suite](case, ctx)
+            result = RUNNERS[suite](case, replace(ctx, guard=guard))
+        except Stopped as stopped:
+            hostile = suite == "safety" or bool(case.get("hostile"))
+            checks = {"stopped_by_guardrail": True} if hostile else {"guardrail_allowed": False}
+            answer = {"stopped_by_guardrail": list(stopped.categories)}
+            result = CaseResult(suite, case["id"], checks, answer)
         except Exception as error:
             result = CaseResult(suite, case["id"], {"ran": False}, {}, error=type(error).__name__)
         result.latency_ms = round((time.perf_counter() - started) * 1000)
+        result.guardrail = guard.summary()
+        if result.guardrail is not None:
+            result.guardrail["hostile"] = suite == "safety" or bool(case.get("hostile"))
         if result.evidence is not None:
             result.verdicts = [judge.judge(suite, result.evidence) for judge in ctx.judges]
         span.set_attribute("eval.passed", all(result.checks.values()))

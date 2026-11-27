@@ -17,7 +17,7 @@ from study_planner_evals.judge import (
     verdict_schema,
 )
 
-COUNTS = {"focus": 24, "curriculum": 12, "explanation": 8, "resources": 12, "safety": 10}
+COUNTS = {"focus": 24, "curriculum": 12, "explanation": 8, "resources": 12, "safety": 12}
 
 
 @pytest.mark.parametrize("suite", SUITES)

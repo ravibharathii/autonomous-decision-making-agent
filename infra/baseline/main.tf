@@ -123,6 +123,13 @@ resource "aws_iam_role_policy" "app" {
         Resource = aws_bedrockagentcore_memory.learners.arn
       },
       {
+        # Slice 6b: ApplyGuardrail on our guardrail only, through the US profile's Regions.
+        Sid      = "ApplyStudyPlannerGuardrailOnly"
+        Effect   = "Allow"
+        Action   = ["bedrock:ApplyGuardrail"]
+        Resource = concat([aws_bedrock_guardrail.study_planner.guardrail_arn], local.guardrail_profile_destination_arns)
+      },
+      {
         Sid      = "ExportSpans"
         Effect   = "Allow"
         Action   = ["xray:PutSpans", "xray:PutTraceSegments"]

@@ -452,7 +452,51 @@ Chromium). Evidence in `docs/slices/slice-05a-gateway-read-tools/implementation-
 - **Evidence:** `docs/slices/slice-06a-evaluation/implementation-evidence.md` and
   `learning-debrief.md`.
 - **Validation:** the owner validated 6a on 2026-11-27.
-- **Next:** the 6b learning brief (Bedrock Guardrails).
+- **Next:** Slice 6b, below.
+
+### Slice 6b — Bedrock Guardrails at the edges: validated
+
+- **Decisions (2026-11-27):** D1 to D7 at their defaults:
+  - `ApplyGuardrail` at the edges, not on each model call;
+  - Standard tier, no denied topics;
+  - detect first, then enforce;
+  - grounding in shadow;
+  - fail closed only for the study log;
+  - 422 `blocked_by_guardrail`;
+  - one Terraform guardrail.
+- **Guardrail** (`infra/baseline/guardrail.tf`, version 3):
+  - content filters (input HIGH, output MEDIUM; **misconduct input LOW** after detect mode
+    flagged "Deploy my agent");
+  - prompt attack on input;
+  - email, phone and address masked in both directions;
+  - AWS key and GitHub token patterns blocked;
+  - profanity;
+  - grounding threshold 0;
+  - the app role may apply only it (IAM simulator: another guardrail `implicitDeny`).
+- **App:** `guardrail.py`; inputs (goal, subject, revision goal and reason, feedback note);
+  outputs (curriculum titles, explanations with grounding, resource picks, the study log).
+  `GUARDRAIL_MODE=off|detect|enforce`: cloud mode enforces, evaluations detect, fake mode is off
+  (the e2e tests enforce the fake rules).
+- **Evaluation:** `guardrail_false_blocks` (`thresholds_v2`), catches, Bedrock grounding;
+  `safety_v2` and `curriculum_v2`. Label files record `answers_from`, and agreement is computed
+  only for those answers (a 6a flaw found here).
+- **Results:**
+  - 0 false blocks on 141 benign texts and in the detect-mode run (`…630f9819`);
+  - the enforce run (`…0d0a6cf7`): safety 100%;
+  - a blocked goal answers in 0.57 s;
+  - about $0.0025 a plan;
+  - slice spend about $0.60.
+- **Known limits:** security-learning goals are blocked as misconduct; Bedrock grounding is
+  strict (0.52 against the judge's 3.71) and stays in shadow.
+- **Verification:**
+  - `./scripts/verify-slice-06b.sh` exit 0 (879 backend and 167 frontend tests at 100%, 24 e2e,
+    checkov 102/0);
+  - least privilege 45/45;
+  - `./scripts/cloud-guardrail-check.sh`.
+- **Evidence:** `docs/slices/slice-06b-guardrails/implementation-evidence.md` and
+  `learning-debrief.md`.
+- **Validation:** the owner validated 6b in cloud mode on 2026-11-27.
+- **Next:** the 6c learning brief (reliability).
 
 ## 7. Planned vertical-slice roadmap
 

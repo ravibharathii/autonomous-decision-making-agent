@@ -15,6 +15,7 @@ from study_planner_api.domain import (
     WhatChanged,
 )
 from study_planner_api.explainer import PlanExplainer, Searcher, ToolGateway, explain_plan
+from study_planner_api.guardrail import OFF, Guard
 from study_planner_api.planner import path_topic_ids, plan_topics, topics_of
 
 MAX_VERSIONS = 20  # keeps a plan's partition small: about 7 items per version
@@ -82,6 +83,7 @@ def revise_plan(
     now: str,
     tools: ToolGateway | None = None,
     focus: FocusMetadata | None = None,
+    guard: Guard = OFF,
 ) -> StudyPlan:
     """Return version current.version + 1. The caller stores it; current is never changed.
 
@@ -129,7 +131,7 @@ def revise_plan(
         focus=focus or current.focus,
     )
     explained = explain_plan(
-        constrained, curriculum, explainer, timeout_seconds, material, changes.reason, tools
+        constrained, curriculum, explainer, timeout_seconds, material, changes.reason, tools, guard
     )
     version = current.version + 1
     revised = replace(

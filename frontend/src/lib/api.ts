@@ -160,8 +160,22 @@ export type PlanVersionSummary = {
   goal: string;
 };
 
-// The API refused the plan with a message meant for the learner (Slice 5e: no curriculum).
+// The API refused the plan with a message meant for the learner (Slice 5e: no curriculum;
+// Slice 6b: blocked by the safety filter, or the filter unavailable).
 export class PlanRefusedError extends Error {}
+
+// The learner-facing message of a 422 or 503 refusal, or null when there is none.
+async function refusal(response: Response): Promise<string | null> {
+  if (response.status !== 422 && response.status !== 503) {
+    return null;
+  }
+  const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
+  if (typeof body.detail === "string") {
+    return body.detail;
+  }
+  const message = (body.detail as { message?: unknown } | undefined)?.message;
+  return typeof message === "string" ? message : null;
+}
 
 // Someone revised the plan first: the learner must reload before revising again.
 export class PlanConflictError extends Error {
@@ -213,11 +227,9 @@ export async function createPlan(request: CreatePlanRequest): Promise<Plan> {
     headers: { "Content-Type": "application/json", "X-Learner-Id": learnerId() },
     body: JSON.stringify(request)
   });
-  if (response.status === 422) {
-    const body = (await response.json()) as { detail?: unknown };
-    if (typeof body.detail === "string") {
-      throw new PlanRefusedError(body.detail);
-    }
+  const refused = await refusal(response);
+  if (refused) {
+    throw new PlanRefusedError(refused);
   }
   if (!response.ok) {
     throw new Error("Unable to create the study plan");
@@ -312,6 +324,10 @@ export async function sendFeedback(
     headers: { "Content-Type": "application/json", "X-Learner-Id": learnerId() },
     body: JSON.stringify({ topic_id: topicId, reaction, ...(trimmed ? { note: trimmed } : {}) })
   });
+  const refused = await refusal(response);
+  if (refused) {
+    throw new PlanRefusedError(refused);
+  }
   if (!response.ok) {
     throw new Error("Unable to send your reaction");
   }
@@ -340,6 +356,10 @@ export async function revisePlan(planId: string, request: RevisionRequest): Prom
       detail: { message: string; current_version: number };
     };
     throw new PlanConflictError(detail.message, detail.current_version);
+  }
+  const refused = await refusal(response);
+  if (refused) {
+    throw new PlanRefusedError(refused);
   }
   if (!response.ok) {
     throw new Error("Unable to revise the plan");

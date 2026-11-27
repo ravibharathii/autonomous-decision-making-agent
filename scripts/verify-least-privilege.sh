@@ -15,6 +15,8 @@
 #               GetWorkloadAccessToken and the token's secret are denied (only the gateway role,
 #               checked by infra tests, may). No value is ever printed. Cost: none.
 #   AC-09 (5f): the same for the YouTube key: its secret is denied to both roles. Cost: none.
+#   AC-01 (6b): the app role may apply only our guardrail; another guardrail and the admin role
+#               are denied (one check of 20 characters, a fraction of a cent).
 set -euo pipefail
 
 project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,6 +28,8 @@ data_source="$(tf_output data_source_id)"
 bucket="$(tf_output documents_bucket)"
 memory="$(tf_output learner_memory_id)"
 gateway_url="$(tf_output gateway_url)"
+guardrail_id="$(tf_output guardrail_id)"  # Slice 6b
+guardrail_version="$(tf_output guardrail_version)"
 github_provider="$(tf_output github_credential_provider)"
 github_secret="$(tf_output github_secret_arn)"
 youtube_secret="$(tf_output youtube_secret_arn)"
@@ -147,7 +151,30 @@ probe_file="$(mktemp)"
 trap 'rm -f "$probe_file"' EXIT
 echo "least-privilege probe" > "$probe_file"
 
+# Slice 6b: ApplyGuardrail on our guardrail is allowed; any other guardrail is denied.
+apply_guardrail() {
+  aws bedrock-runtime apply-guardrail --region "$region" --guardrail-identifier "$1" \
+    --guardrail-version "$2" --source INPUT --content '[{"text":{"text":"least-privilege probe"}}]' \
+    --query action
+}
+# Bedrock checks that a guardrail exists before IAM, so another guardrail is proved denied with the
+# IAM policy simulator (as the owner, before switching roles).
+simulated_decision() {
+  aws iam simulate-principal-policy --policy-source-arn "$app_role" \
+    --action-names bedrock:ApplyGuardrail --resource-arns "$1" \
+    --query "EvaluationResults[0].EvalDecision" --output text
+}
+account="$(aws sts get-caller-identity --query Account --output text)"
+other_guardrail="arn:aws:bedrock:$region:$account:guardrail/abcd1234efgh"
+decision="$(simulated_decision "$other_guardrail")"
+if [ "$decision" = "implicitDeny" ]; then
+  echo "PASS  app: apply another guardrail: $decision (IAM policy simulator)"
+else
+  echo "FAIL  app: apply another guardrail: $decision"; failures=$((failures + 1))
+fi
 use_role "$app_role"
+expect_allowed "app: apply the Study Planner guardrail" \
+  apply_guardrail "$guardrail_id" "$guardrail_version"
 expect_allowed "app: approved table study-planner" \
   aws dynamodb describe-table --region "$region" --table-name study-planner
 expect_denied "app: unapproved model Claude Sonnet 4.6" converse
@@ -181,6 +208,8 @@ expect_denied "app: get the gateway's workload access token" get_workload_token
 expect_denied "app: read the YouTube key's secret" read_youtube_secret
 
 use_role "$admin_role"
+expect_denied "admin: apply the Study Planner guardrail" \
+  apply_guardrail "$guardrail_id" "$guardrail_version"
 expect_allowed "admin: list ingestion jobs" aws bedrock-agent list-ingestion-jobs \
   --region "$region" --knowledge-base-id "$knowledge_base" --data-source-id "$data_source"
 expect_denied "admin: invoke a chat model" converse

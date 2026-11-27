@@ -19,6 +19,7 @@ from uuid import uuid4
 from opentelemetry import trace
 
 from study_planner_api.domain import Curriculum, StudyPlan
+from study_planner_api.guardrail import OFF, Guard, checked
 from study_planner_api.study_log import (
     DRAFT_LIFETIME,
     FIND_LIMIT,
@@ -186,8 +187,10 @@ class StudyLogService:
         repository: str,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         new_id: Callable[[], str] = lambda: str(uuid4()),
+        guard: Callable[[], Guard] = lambda: OFF,
     ) -> None:
         self._logs = logs
+        self._guard = guard  # Slice 6b: the public issue fails closed
         self._tools = tools
         # One drafter, or the plan's own (Slice 5c: the plan's model drafts its log).
         self._drafter_for: Callable[[StudyPlan], StudyLogDrafter] = (
@@ -219,8 +222,10 @@ class StudyLogService:
     def draft(
         self, plan: StudyPlan, curriculum: Curriculum, learner_id: str, note: str | None
     ) -> StudyLog:
+        guard = self._guard()
         if note:
             check_note(note, learner_id)
+            note = checked(guard, "study_log.note", "INPUT", note, "note", fail_closed=True)
         now = self._clock()
         existing = self.history(plan)
         pending = next((log for log in existing if log.status == "awaiting_approval"), None)
@@ -235,16 +240,21 @@ class StudyLogService:
                 learner_id,
                 self._timeout,
             )
+            # The issue is public: personal data masked, anything blocked never offered (6b).
+            title = checked(
+                guard, "study_log.draft", "OUTPUT", outcome.text.title, "study log", True
+            )
+            text = checked(guard, "study_log.draft", "OUTPUT", outcome.text.body, "study log", True)
             log_id = self._new_id()
-            body = with_marker(outcome.text.body, log_id)
-            digest = content_hash(outcome.text.title, body)
+            body = with_marker(text, log_id)
+            digest = content_hash(title, body)
             log = StudyLog(
                 log_id=log_id,
                 plan_id=plan.plan_id,
                 learner_id=learner_id,
                 repository=self._repository,
                 status="awaiting_approval",
-                title=outcome.text.title,
+                title=title,
                 body=body,
                 content_sha256=digest,
                 source=outcome.source,

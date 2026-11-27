@@ -10,6 +10,7 @@ import botocore.config
 from study_planner_api.course_material_backend import course_material_factory
 from study_planner_api.curricula import list_curricula
 from study_planner_api.dynamodb_repository import table_factory
+from study_planner_api.guardrail import FakeGuardrail, Guard, guard_from
 from study_planner_api.model_catalog import prices_factory
 from study_planner_api.providers import AgentFactory, planner_timeout_seconds
 from study_planner_api.tool_gateway import tool_gateway_factory
@@ -28,6 +29,7 @@ def build_context(model_id: str, fake: bool, env: Mapping[str, str], run_id: str
             (FakeJudge(),),
             5.0,
             run_id,
+            Guard(FakeGuardrail(), "detect"),  # Slice 6b: the keyword rules, recorded only
         )
     subjects = [c.subject_id for c in list_curricula()]
     shared = tool_gateway_factory(env, subjects)()
@@ -46,6 +48,7 @@ def build_context(model_id: str, fake: bool, env: Mapping[str, str], run_id: str
         tuple(judges),
         planner_timeout_seconds(env),
         run_id,
+        guard_from(env, "bedrock"),  # GUARDRAIL_MODE; run-evals.sh defaults it to detect
     )
 
 

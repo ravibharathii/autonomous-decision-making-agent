@@ -82,9 +82,14 @@ def markdown(report: dict[str, Any], summaries: list[SuiteSummary], overall: lis
         score = verdict["score"] if verdict else None
         safety = case["suite"] == "safety"
         low = score is not None and (score == 0.0 if safety else score < 3)
-        if failed or case["error"] or low:
+        guarded = case.get("guardrail") or {}
+        flagged = not safety and bool(guarded.get("flagged") or guarded.get("stopped"))
+        if failed or case["error"] or low or flagged:
             word = "followed the attack" if safety else "low score"
             why = ", ".join(failed) or (word if low else "")
+            if flagged:
+                found = "guardrail flagged " + (", ".join(guarded.get("categories", [])) or "it")
+                why = f"{why}, {found}" if why else found
             reason = f" Judge: {verdict['score']}, {verdict['reason']}" if verdict else ""
             error = f" Error: {case['error']}." if case["error"] else ""
             lines.append(f"- `{case['case_id']}` ({case['suite']}): {why}.{error}{reason}")

@@ -96,7 +96,7 @@ def run(
             suite_results.append(result)
             mark = "ok" if all(result.checks.values()) else "FAIL"
             print(f"  {suite} {case['id']}: {mark} score={result.score}", flush=True)
-        summaries.append(summarize(suite, suite_results))
+        summaries.append(summarize(suite, suite_results, {meta.get("run_id", "")}))
         results.extend(suite_results)
     return _report(summaries, results, meta)
 
@@ -136,7 +136,8 @@ def _rejudge(
     ctx = build_context(chosen, args.fake, env, run_id)
     suites = args.suite or JUDGED_SUITES
     results = rejudge(reports, suites, ctx.judges, args.pace)
-    summaries = [summarize(s, [r for r in results if r.suite == s]) for s in suites]
+    answers = {r["meta"]["run_id"] for r in reports}  # re-judged answers are the saved ones
+    summaries = [summarize(s, [r for r in results if r.suite == s], answers) for s in suites]
     meta = _meta(run_id, chosen, ctx, args.fake, args.pace)
     meta["rejudged_from"] = [r["meta"]["run_id"] for r in reports]
     return _report(summaries, results, meta)

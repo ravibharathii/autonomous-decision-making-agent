@@ -10,6 +10,7 @@ import {
   listSubjects,
   listVersions,
   PlanConflictError,
+  PlanRefusedError,
   recordProgress,
   revisePlan,
   sendFeedback,
@@ -66,6 +67,39 @@ describe("study-plan API client", () => {
         headers: { "Content-Type": "application/json", "X-Learner-Id": learnerId() }
       })
     );
+  });
+
+  it("shows the safety filter's message when a goal, revision or note is blocked", async () => {
+    const blocked = {
+      detail: {
+        code: "blocked_by_guardrail",
+        categories: ["prompt_attack"],
+        message: "Your goal was blocked by the safety filter (prompt attack). Please rephrase."
+      }
+    };
+    const refuse = () =>
+      vi.fn().mockImplementation(async () => new Response(JSON.stringify(blocked), { status: 422 }));
+    const message = "Your goal was blocked by the safety filter (prompt attack). Please rephrase.";
+
+    vi.stubGlobal("fetch", refuse());
+    await expect(createPlan({ subject_id: "s", goal: "g", weekly_minutes: 60, target_weeks: 1 })).rejects.toThrow(
+      new PlanRefusedError(message)
+    );
+    await expect(revisePlan("plan-1", { expected_version: 1, goal: "g" })).rejects.toBeInstanceOf(PlanRefusedError);
+    await expect(sendFeedback("plan-1", "t", "good", "n")).rejects.toThrow(message);
+  });
+
+  it("explains when the safety filter is unavailable", async () => {
+    const body = { detail: { code: "guardrail_unavailable", message: "The safety filter is unavailable right now." } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 503 })));
+
+    await expect(sendFeedback("plan-1", "t", "good")).rejects.toThrow("The safety filter is unavailable right now.");
+  });
+
+  it("keeps the generic message for a refusal without a message", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: [{ msg: "x" }] }), { status: 422 })));
+
+    await expect(revisePlan("plan-1", { expected_version: 1 })).rejects.toThrow("Unable to revise the plan");
   });
 
   it("reports a create failure", async () => {

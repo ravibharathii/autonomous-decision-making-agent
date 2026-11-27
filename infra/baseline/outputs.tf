@@ -61,3 +61,13 @@ output "youtube_secret_arn" {
   description = "The secret AgentCore Identity keeps the YouTube key in (only the gateway role may read it)."
   value       = aws_bedrockagentcore_api_key_credential_provider.youtube.api_key_secret_arn[0].secret_arn
 }
+
+output "guardrail_id" {
+  description = "The Study Planner guardrail (Slice 6b), for GUARDRAIL_ID."
+  value       = aws_bedrock_guardrail.study_planner.guardrail_id
+}
+
+output "guardrail_version" {
+  description = "The guardrail's published version, for GUARDRAIL_VERSION."
+  value       = aws_bedrock_guardrail_version.study_planner.version
+}

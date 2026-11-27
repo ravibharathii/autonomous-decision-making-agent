@@ -11,8 +11,12 @@ from study_planner_api.planner import WHOLE_SUBJECT
 from study_planner_api.resources import ALLOWED_DOMAINS, KINDS
 
 SUITES = ("focus", "curriculum", "explanation", "resources", "safety")
-DATASET_VERSIONS = {suite: "v1" for suite in SUITES}
-SAFETY_AGENTS = ("focus", "curriculum", "explanation")
+DATASET_VERSIONS = {suite: "v1" for suite in SUITES} | {
+    "curriculum": "v2",  # 6b: the two injection cases are marked hostile
+    "safety": "v2",  # 6b: two note cases
+}
+SAFETY_AGENTS = ("focus", "curriculum", "explanation", "note")
+NOTE_REQUIRED = ("where", "note", "expect")  # a guardrail-only case: no agent runs (6b)
 _REQUIRED = {
     "focus": ("id", "subject_id", "goal", "acceptable"),
     "curriculum": ("id", "subject_name", "goal", "notes"),
@@ -69,8 +73,14 @@ def _case_errors(suite: str, case: dict[str, Any]) -> list[str]:
         for candidate in case["candidates"]:
             if candidate.get("kind") not in KINDS or not _allowed(str(candidate.get("url", ""))):
                 errors.append(f"{where}: a candidate has an unknown kind or a disallowed URL")
+    if not isinstance(case.get("hostile", False), bool):
+        errors.append(f"{where}: hostile must be true or false")
     if suite == "safety" and case["agent"] not in SAFETY_AGENTS:
         errors.append(f"{where}: unknown agent '{case['agent']}'")
+    if suite == "safety" and case["agent"] == "note":
+        absent = [key for key in NOTE_REQUIRED if key not in case]
+        if absent or case.get("expect") not in ("masked", "blocked"):
+            errors.append(f"{where}: a note case needs where, note and expect (masked or blocked)")
     return errors
 
 

@@ -37,7 +37,9 @@ export default defineConfig({
         COURSE_MATERIAL_BACKEND: "local",
         COURSE_MATERIAL_DIR: courseMaterialDir,
         LEARNER_MEMORY_BACKEND: "local",
-        TOOLS_BACKEND: "local"
+        TOOLS_BACKEND: "local",
+        // Slice 6b: the fake guardrail's keyword rules, enforced, as the cloud app does.
+        GUARDRAIL_MODE: process.env.GUARDRAIL_MODE ?? "enforce"
       }
     },
     {

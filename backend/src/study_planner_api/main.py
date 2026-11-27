@@ -9,8 +9,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, cast
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Header, HTTPException, Response
+from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from opentelemetry import trace
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.trace import TracerProvider
@@ -56,6 +57,14 @@ from study_planner_api.dynamodb_repository import (
 )
 from study_planner_api.explainer import PlanExplainer, ToolGateway, explain_plan
 from study_planner_api.focus import FOCUS_TIMEOUT_SECONDS, pick_focus
+from study_planner_api.guardrail import (
+    Guard,
+    GuardrailBlockedError,
+    Source,
+    checked,
+    guard_from,
+    refusal,
+)
 from study_planner_api.learner_memory import (
     NOTE_MAX_LENGTH,
     LearnerMemory,
@@ -118,6 +127,7 @@ tracer = trace.get_tracer("study_planner_api")
 _FROM_ENVIRONMENT: Any = object()
 
 __all__ = ["AdminConfigurationError", "create_app"]
+BLOCKED_BODY = "[blocked_by_guardrail]"
 
 
 class CreatePlanRequest(BaseModel):
@@ -615,6 +625,7 @@ def create_app(
     drafter: StudyLogDrafter | None = None,
     agents: Any = None,
     resource_quota: Quota | None = None,
+    guard: Guard | None = None,
 ) -> FastAPI:
     """Create an application with injectable persistence, explainer and tracing.
 
@@ -624,6 +635,7 @@ def create_app(
     # Slice 5c: every agent runs on the plan's model (one agent set per catalog model).
     agent_factory = agents or AgentFactory(os.environ, explainer, chooser, drafter)
     runs_on = getattr(agent_factory, "provider", "fake")
+    initial_guard = guard or guard_from(os.environ, runs_on)  # Slice 6b
     make_prices = prices_factory(os.environ)
     price_source: list[Any] = []
 
@@ -725,6 +737,24 @@ def create_app(
     application.state.study_logs = study_logs
     application.state.study_log_service = None
     application.state.resource_quota = resource_quota
+    application.state.guard = initial_guard
+
+    def current_guard() -> Guard:
+        return cast(Guard, application.state.guard)
+
+    def screened(where: str, text: str, what: str, source: Source = "INPUT") -> str:
+        """The text to use, masked in enforce mode; a blocked request never keeps its text in
+        the trace (Slice 6b, D6)."""
+        try:
+            return checked(current_guard(), where, source, text, what)
+        except GuardrailBlockedError:
+            trace.get_current_span().set_attribute("http.request.body", BLOCKED_BODY)
+            raise
+
+    @application.exception_handler(GuardrailBlockedError)
+    async def guardrail_refusal(_: Request, error: GuardrailBlockedError) -> JSONResponse:
+        status, detail = refusal(error)
+        return JSONResponse(status_code=status, content={"detail": detail})
 
     def plans() -> PlanRepository:
         if application.state.repository is None:
@@ -769,6 +799,7 @@ def create_app(
                 lambda plan: agents_for(plan).drafter,
                 explain_timeout,
                 study_log_repository,
+                guard=current_guard,
             )
         return cast(StudyLogService, application.state.study_log_service)
 
@@ -834,13 +865,17 @@ def create_app(
                 status_code=422, detail=f"Model '{model_id}' is not offered"
             ) from error
         request_span.set_attribute("plan.model_id", model_id)
+        goal = screened("plan.goal", payload.goal, "goal")
         generated: GeneratedCurriculum | None = None
         if payload.subject_name is not None:
-            curated = curated_by_name(payload.subject_name)
+            subject_name = screened("plan.subject", payload.subject_name, "subject")
+            curated = curated_by_name(subject_name)
             if curated is not None:
                 curriculum = curated
             else:
-                generated = generated_curriculum(payload.subject_name, payload.goal, model_id)
+                generated = generated_curriculum(subject_name, goal, model_id)
+                titles = [generated.subject_name, *(topic.label for topic in generated.topics)]
+                screened("plan.curriculum", "\n".join(titles), "subject", "OUTPUT")
                 curriculum = Curriculum(
                     f"{GENERATED_PREFIX}{uuid4()}", generated.subject_name, generated.topics
                 )
@@ -857,7 +892,7 @@ def create_app(
         )
         with tracer.start_as_current_span("planner.create_plan"):
             focus = pick_focus(
-                payload.goal,
+                goal,
                 curriculum,
                 agent_factory.for_model(model_id).focus,
                 FOCUS_TIMEOUT_SECONDS,
@@ -865,7 +900,7 @@ def create_app(
             baseline = create_plan(
                 PlanRequest(
                     curriculum.subject_id,
-                    payload.goal,
+                    goal,
                     payload.weekly_minutes,
                     payload.target_weeks,
                 ),
@@ -882,6 +917,7 @@ def create_app(
             explain_timeout,
             material=material() if generated is None else None,
             tools=read_tools() if generated is None else None,
+            guard=current_guard(),
         )
         plan = replace(
             plan,
@@ -1026,6 +1062,13 @@ def create_app(
             found = replace(
                 found, cost_micro_usd=cost, price_as_of=table.as_of if cost is not None else None
             )
+        guard = current_guard()
+        kept = tuple(
+            pick
+            for pick in found.picks
+            if not guard.check("resources.pick", "OUTPUT", f"{pick.title}\n{pick.reason}").blocked
+        )
+        found = replace(found, picks=kept)  # a blocked title or reason is never shown (6b)
         if found.picks:
             try:
                 plans().put_resources(plan.plan_id, learner_id, found)
@@ -1046,7 +1089,7 @@ def create_app(
             f"{REACTION_WORDS[payload.reaction]}."
         )
         if payload.note:
-            text += f" Note: {payload.note}"
+            text += f" Note: {screened('feedback.note', payload.note, 'note')}"
         status = remember(memory(), learner_id, plan.plan_id, MemoryEvent("USER", text))
         logger.info(
             "next_activity_feedback plan_id=%s topic_id=%s reaction=%s",
@@ -1080,16 +1123,16 @@ def create_app(
     ) -> PlanResponse:
         learner_id = _learner(x_learner_id)
         current = owned_plan(plan_id, learner_id)
-        changes = RevisionChanges(
-            payload.weekly_minutes, payload.target_weeks, payload.goal, payload.reason
-        )
-        if not changed_constraints(current, changes) and payload.reason is None:
+        goal = screened("revision.goal", payload.goal, "goal") if payload.goal else payload.goal
+        reason = screened("revision.reason", payload.reason, "reason") if payload.reason else None
+        changes = RevisionChanges(payload.weekly_minutes, payload.target_weeks, goal, reason)
+        if not changed_constraints(current, changes) and reason is None:
             raise HTTPException(
                 status_code=422, detail="Change at least one value or give a reason"
             )
         with tracer.start_as_current_span("plan.revise") as span:
             span.set_attribute("revision.from_version", payload.expected_version)
-            span.set_attribute("revision.reason.content", payload.reason or "")
+            span.set_attribute("revision.reason.content", reason or "")
 
             def conflict(message: str, result: str = "conflict") -> HTTPException:
                 span.set_attribute("revision.result", result)
@@ -1107,12 +1150,12 @@ def create_app(
                 curated = current.curriculum is None
                 new_focus = (
                     pick_focus(
-                        payload.goal,
+                        goal,
                         curriculum,
                         agents_for(current).focus,
                         FOCUS_TIMEOUT_SECONDS,
                     )
-                    if payload.goal and payload.goal != current.goal
+                    if goal and goal != current.goal
                     else None
                 )
                 revised = revise_plan(
@@ -1126,6 +1169,7 @@ def create_app(
                     _now(),
                     read_tools() if curated else None,
                     focus=new_focus,
+                    guard=current_guard(),
                 )
             except NothingLeftError as error:
                 raise conflict(

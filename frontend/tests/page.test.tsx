@@ -715,6 +715,20 @@ describe("study planner page", () => {
     expect(within(card).queryByRole("button", { name: "Good pick" })).not.toBeInTheDocument();
   });
 
+  it("shows the safety filter's message for a blocked note", async () => {
+    const user = await openWithPlan();
+    const card = await askForNext(user);
+    vi.mocked(api.sendFeedback).mockRejectedValue(
+      new api.PlanRefusedError("Your note was blocked by the safety filter (aws access key). Please rephrase.")
+    );
+
+    await user.click(within(card).getByRole("button", { name: "Good pick" }));
+
+    expect(
+      await screen.findByText("Your note was blocked by the safety filter (aws access key). Please rephrase.")
+    ).toBeInTheDocument();
+  });
+
   it("is honest when a reaction could not be remembered or sent", async () => {
     const user = await openWithPlan();
     let card = await askForNext(user);
@@ -856,6 +870,21 @@ describe("study planner page", () => {
     vi.mocked(api.getPlan).mockResolvedValue(revised);
     await user.click(screen.getByRole("button", { name: "Reload" }));
     expect(await screen.findByText("Version 2 · active")).toBeInTheDocument();
+  });
+
+  it("shows the safety filter's message for a blocked revision", async () => {
+    const user = await openWithPlan();
+    vi.mocked(api.revisePlan).mockRejectedValue(
+      new api.PlanRefusedError("Your reason was blocked by the safety filter (insults). Please rephrase.")
+    );
+
+    await user.click(screen.getByRole("button", { name: "Revise this plan" }));
+    await user.type(screen.getByLabelText("Reason (optional)"), "x");
+    await user.click(screen.getByRole("button", { name: "Save new version" }));
+
+    expect(
+      await screen.findByText("Your reason was blocked by the safety filter (insults). Please rephrase.")
+    ).toBeInTheDocument();
   });
 
   it("explains any other revision failure", async () => {
