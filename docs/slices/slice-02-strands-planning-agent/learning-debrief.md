@@ -103,6 +103,19 @@ FastAPI -> deterministic planner -> ordered topics
 
 ## 7. What changes in production
 
+```drawio width=800
+<mxfile>
+  <diagram id="vLvCqOSwtqAMELHK4w8s" name="Page-1">
+    <mxGraphModel>
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
+```
+
 - The app calls Bedrock with your personal profile today. Production uses a least-privilege IAM
   role allowed to invoke only approved models (Slice 3 baseline, ADR 0002).
 - Output-quality evaluation, Guardrails and invocation logging come in Slice 6.

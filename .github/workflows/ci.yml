@@ -94,6 +94,9 @@ jobs:
       contents: read
     with:
       root: infra
+      # validate evaluates filemd5() on the bundle (hosting.tf): it needs the file, not its
+      # contents. The real zip is built and checked by the bundle job.
+      pre-command: mkdir -p build && { [ -f build/study-planner.zip ] || touch build/study-planner.zip; }
       directories: |
         infra/bootstrap
         infra/baseline
