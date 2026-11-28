@@ -280,3 +280,43 @@ def test_the_command_takes_a_ci_flag(tmp_path: Path) -> None:
     rotated.write_text(json.dumps(plan(change(KEY_PROVIDER, actions=["update"]))))
     assert main([str(rotated)]) == 0
     assert main(["--ci", str(rotated)]) == 1
+
+
+PROTECTED = [
+    "aws_s3_bucket",
+    "aws_s3_bucket_policy",
+    "aws_s3_bucket_public_access_block",
+    "aws_s3_bucket_server_side_encryption_configuration",
+    "aws_s3_bucket_versioning",
+    "aws_dynamodb_table",
+    "aws_s3vectors_vector_bucket",
+    "aws_s3vectors_index",
+    "aws_bedrockagent_knowledge_base",
+    "aws_bedrockagentcore_memory",
+]
+
+
+@pytest.mark.parametrize("resource_type", PROTECTED)
+@pytest.mark.parametrize("actions", [["delete"], ["delete", "create"], ["create", "delete"]])
+def test_ci_never_deletes_or_replaces_data_or_its_protection(
+    resource_type: str, actions: list[str]
+) -> None:
+    """Slice 7b: the first CI plan read a 403 as a missing bucket and planned to delete and
+    re-create its public access block and policy. In CI, deleting or replacing what holds data
+    or protects it fails the plan; that stays a reviewed run from the owner's machine."""
+    after = {"billing_mode": "PAY_PER_REQUEST"} if resource_type == "aws_dynamodb_table" else {}
+    violations = check_plan(plan(change(resource_type, after, actions=actions)), ci=True)
+    assert violations == [
+        f"{resource_type}.this: CI never deletes or replaces data or its protection"
+        f" ({' then '.join(actions)}); run it from the owner's machine after review"
+    ]
+
+
+def test_ci_still_creates_and_updates_protected_resources_and_local_runs_may_delete() -> None:
+    created = plan(change("aws_s3_bucket"), change("aws_s3_bucket_policy", actions=["update"]))
+    assert check_plan(created, ci=True) == []
+    assert check_plan(plan(change("aws_s3_bucket", actions=["delete", "create"]))) == []
+
+
+def test_ci_may_delete_what_holds_no_data() -> None:
+    assert check_plan(plan(change("aws_lambda_function", actions=["delete"])), ci=True) == []

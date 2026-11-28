@@ -90,6 +90,15 @@ locals {
       Resource = "*"
     },
     {
+      # HeadBucket needs s3:ListBucket. Without it the provider reads a 403 as "the bucket is
+      # gone" and plans to create it again (found by the first CI plan). Object names only;
+      # objects outside the state and artifacts buckets stay unreadable.
+      Sid      = "BucketsExist"
+      Effect   = "Allow"
+      Action   = ["s3:ListBucket"]
+      Resource = "arn:aws:s3:::study-planner-*"
+    },
+    {
       Sid      = "ReadStateAndArtifacts"
       Effect   = "Allow"
       Action   = ["s3:GetObject", "s3:GetObjectVersion", "s3:GetObjectTagging", "s3:ListBucket", "s3:ListBucketVersions"]

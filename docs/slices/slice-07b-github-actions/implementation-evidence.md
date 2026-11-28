@@ -105,3 +105,14 @@
   `subject_prefix` input on the module (ci-templates `b3d1699`, 2 new tests, red then green; a
   prefix naming another repository is rejected) and the immutable prefix in `infra/ci`. Owner
   approved; applied 0 added, 2 changed (trust subjects only); re-plan no changes.
+- **Second PR plan (run 46110344367) was wrong:** 14 changes, including `create
+  aws_s3_bucket.documents` and delete-then-create of its public access block, policy, encryption,
+  versioning and lifecycle. Cause: HeadBucket needs `s3:ListBucket`, which the CI roles had only
+  on the state and artifacts buckets; the provider read the 403 as a deleted bucket. Not merged,
+  nothing applied; the three buckets checked live: all four public access blocks on, policies not
+  public, SSE on. The account-level public access block is not set (offered separately).
+- **Fixes, owner approved:** `BucketsExist` (`s3:ListBucket` on `study-planner-*`) on both roles,
+  applied 0 added, 2 changed, re-plan clean. `allowlist --ci` now also fails any delete or
+  replace of PROTECTED types (buckets and their policy, public access block, encryption and
+  versioning, the table, vector bucket and index, Knowledge Base, memory): 30 new cases, red then
+  green; 120 infra tests pass.
