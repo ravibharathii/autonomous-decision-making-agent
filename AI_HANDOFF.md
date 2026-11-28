@@ -538,10 +538,29 @@ Chromium). Evidence in `docs/slices/slice-05a-gateway-read-tools/implementation-
 - **Evidence:** `docs/slices/slice-07-cloud-deployment/implementation-evidence.md` and
   `learning-debrief.md`.
 - **Validation:** the owner validated 7 on the hosted app on 2026-11-27.
-- **Next:** the 7b learning brief (GitHub Actions), in a fresh session. Open question for its
-  brief: workflows inside this repo first (recommended) or a shared `ci-templates` repo of
-  reusable workflows. CI jobs proposed: backend, frontend, e2e, infra, bundle, evals-fake (path
-  filters, no AWS); CD: plan, deploy-dev (approval), deploy-check; cloud evals weekly or by hand.
+- **Next:** Slice 7b, below.
+
+### Slice 7b — shared CI/CD templates, CI on pull requests, CD to `dev`: learning brief in review
+
+- **Found (2026-11-27):** GitHub `main` holds only the first commit; slices 1 to 7 exist only
+  locally (branch `slice-03a-aws-baseline-observability`). The repo is public, so logs and
+  artifacts are public.
+- **Owner decisions (2026-11-27):**
+  - CI/CD will serve other repos (Python with uv, Node.js with **npm**, Java with **Maven**,
+    Docker, Terraform, mostly the same AWS account), so jobs live in a new public
+    **`ci-templates`** repo, tagged, and this repo is the first caller (D1 decided);
+  - split: **7b** = `ci-templates` v1 (python, node, terraform check, plan and deploy,
+    security, sample projects and a self-test), the account OIDC provider
+    (`ci-templates/infra/aws-account`), the `github-oidc-roles` module, this repo's CI/CD;
+    **7c** = `java.yml` and `docker.yml` (ECR with a lifecycle rule, Trivy) with samples, and
+    the `job_workflow_ref` trust pin; **8** = `static-site-deploy.yml` with the hosted UI (S3 and
+    CloudFront, static Next.js export: the frontend has no server routes), Cognito, `prod`,
+    release and rollback.
+- **Approved (2026-11-27):** D2 to D10 at their defaults, and creating the public `ci-templates` repo.
+- **Open:** the owner's OK
+  before the history is pushed (after a gitleaks scan of every commit).
+- **Documents:** `docs/slices/slice-07b-github-actions/` (learning brief, brief, acceptance
+  criteria: drafts).
 
 ## 7. Planned vertical-slice roadmap
 
@@ -564,7 +583,9 @@ pricing against AWS documentation in the learning brief, because these services 
 | 5d, 5e | Bedrock structured outputs for the focus choice and curriculum generation, validated by code; per-plan topic snapshots; curated versus generated content |
 | 6 | Bedrock Guardrails, model evaluation, alerts and dashboards on the Slice 3 traces, cost attribution |
 | 7 | AgentCore Runtime deployment, environment separation |
-| 8 | Hosted frontend, authenticated access to the deployed agent |
+| 7b | IAM OIDC identity provider, `AssumeRoleWithWebIdentity`, trust-policy claim conditions, explicit deny, CloudTrail; GitHub reusable workflows, environments, rulesets |
+| 7c | ECR (lifecycle, scanning), container builds through OIDC, `job_workflow_ref` trust |
+| 8 | Hosted frontend (S3 and CloudFront), Cognito, authenticated access to the deployed agent |
 
 ### Slice 2 — local Strands planning agent
 
