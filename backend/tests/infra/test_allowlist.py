@@ -253,3 +253,30 @@ def test_a_guardrail_and_its_version_pass_they_bill_only_per_check() -> None:
         check_plan(plan(change("aws_bedrock_guardrail"), change("aws_bedrock_guardrail_version")))
         == []
     )
+
+
+KEY_PROVIDER = "aws_bedrockagentcore_api_key_credential_provider"
+
+
+@pytest.mark.parametrize("actions", [["create"], ["update"], ["delete", "create"], ["delete"]])
+def test_ci_never_creates_or_changes_a_key_provider(actions: list[str]) -> None:
+    """Slice 7b (D7): CI holds no third-party key, only a placeholder that is never sent unless
+    the provider changes. So in CI any change to a provider is refused; rotation stays local."""
+    violations = check_plan(plan(change(KEY_PROVIDER, actions=actions)), ci=True)
+    assert violations == [
+        f"{KEY_PROVIDER}.this: credential providers change only from the owner's machine"
+        " (make cloud-apply with the .env files), never in CI"
+    ]
+
+
+def test_ci_allows_an_unchanged_key_provider_and_local_runs_allow_changes() -> None:
+    unchanged = plan(change(KEY_PROVIDER, actions=["no-op"]))
+    assert check_plan(unchanged, ci=True) == []
+    assert check_plan(plan(change(KEY_PROVIDER, actions=["update"]))) == []
+
+
+def test_the_command_takes_a_ci_flag(tmp_path: Path) -> None:
+    rotated = tmp_path / "rotated.json"
+    rotated.write_text(json.dumps(plan(change(KEY_PROVIDER, actions=["update"]))))
+    assert main([str(rotated)]) == 0
+    assert main(["--ci", str(rotated)]) == 1

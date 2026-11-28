@@ -2,6 +2,10 @@ data "aws_caller_identity" "current" {}
 
 locals {
   account_id = data.aws_caller_identity.current.account_id
+  # Slice 7b (D7): CI holds no third-party key. A write-only key is sent only when its *_version
+  # changes, and the CI plan check (allowlist --ci) refuses any change to a credential provider,
+  # so this text is never sent. Rotation stays local: make cloud-apply with the .env files.
+  key_not_sent = "not-sent: CI never changes a credential provider"
 }
 
 # --- Data: the authoritative plan table (ADR 0001), on-demand billing (ADR 0002) ---------------

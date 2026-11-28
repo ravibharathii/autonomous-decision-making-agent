@@ -91,8 +91,10 @@ resource "aws_s3_object" "bundle" {
   bucket = aws_s3_bucket.artifacts.id
   key    = "study-planner.zip"
   source = local.bundle_zip
-  etag   = filemd5(local.bundle_zip)
-  tags   = local.slice_7
+  # Not etag: S3 gives a multipart upload an ETag that is not the MD5, so it would differ on
+  # every plan (Slice 7b). source_hash is kept in state.
+  source_hash = filemd5(local.bundle_zip)
+  tags        = local.slice_7
 }
 
 # --- The agents: AgentCore Runtime ----------------------------------------------------------------

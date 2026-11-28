@@ -97,7 +97,7 @@ locals {
 
 resource "aws_bedrockagentcore_api_key_credential_provider" "github" {
   name               = "github-study-log"
-  api_key_wo         = var.github_token
+  api_key_wo         = coalesce(var.github_token, local.key_not_sent)
   api_key_wo_version = var.github_token_version
 }
 

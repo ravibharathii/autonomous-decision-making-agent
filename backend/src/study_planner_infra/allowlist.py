@@ -1,6 +1,9 @@
 """Fail a Terraform plan that would create infrastructure costing money while idle (ADR 0002).
 
-Usage: python -m study_planner_infra.allowlist plan.json   (from `terraform show -json tfplan`)
+Usage: python -m study_planner_infra.allowlist [--ci] plan.json   (from `terraform show -json`)
+
+With --ci (Slice 7b, D7), a plan may not create, change or delete a credential provider: CI holds
+no third-party key, only a placeholder that is never sent while the provider is unchanged.
 """
 
 import json
@@ -124,11 +127,20 @@ SETTING_CHECKS: dict[str, Callable[[dict[str, Any]], str | None]] = {
 }
 
 
-def check_plan(plan: dict[str, Any]) -> list[str]:
-    """Return one message per resource that breaks the pay-per-use policy."""
+KEY_PROVIDER = "aws_bedrockagentcore_api_key_credential_provider"
+
+
+def check_plan(plan: dict[str, Any], ci: bool = False) -> list[str]:
+    """Return one message per resource that breaks the pay-per-use policy (and, in CI, D7)."""
     violations: list[str] = []
     for item in plan.get("resource_changes", []):
         actions = item["change"]["actions"]
+        if ci and item["type"] == KEY_PROVIDER and actions != ["no-op"]:
+            violations.append(
+                f"{item['address']}: credential providers change only from the owner's machine"
+                " (make cloud-apply with the .env files), never in CI"
+            )
+            continue
         if item["mode"] != "managed" or actions in (["delete"], ["no-op"]):
             continue
         address, resource_type = item["address"], item["type"]
@@ -145,8 +157,12 @@ def check_plan(plan: dict[str, Any]) -> list[str]:
 
 def main(argv: Sequence[str]) -> int:
     """Check each plan file and return a process exit code."""
+    ci = "--ci" in argv
+    paths = [arg for arg in argv if arg != "--ci"]
     violations = [
-        message for path in argv for message in check_plan(json.loads(Path(path).read_text()))
+        message
+        for path in paths
+        for message in check_plan(json.loads(Path(path).read_text()), ci=ci)
     ]
     for message in violations:
         print(f"POLICY VIOLATION {message}")

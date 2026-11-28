@@ -50,6 +50,9 @@ variable "github_token" {
   type        = string
   sensitive   = true
   ephemeral   = true
+  # Slice 7b (D7): null in CI, where the key never goes. A write-only key is sent only when
+  # its *_version changes, so null leaves the stored key unchanged. Rotation stays local.
+  default = null
 }
 
 variable "github_token_version" {
@@ -65,6 +68,9 @@ variable "youtube_api_key" {
   type        = string
   sensitive   = true
   ephemeral   = true
+  # Slice 7b (D7): null in CI, where the key never goes. A write-only key is sent only when
+  # its *_version changes, so null leaves the stored key unchanged. Rotation stays local.
+  default = null
 }
 
 variable "youtube_api_key_version" {

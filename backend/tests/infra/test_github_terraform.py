@@ -33,7 +33,7 @@ def test_the_token_is_only_ever_write_only_and_ephemeral() -> None:
     provider = _block(
         GITHUB_TF, 'resource "aws_bedrockagentcore_api_key_credential_provider" "github"'
     )
-    assert re.search(r"api_key_wo\s+= var.github_token\n", provider)
+    assert re.search(r"api_key_wo\s+= coalesce\(var.github_token, local.key_not_sent\)\n", provider)
     assert re.search(r"api_key_wo_version\s+= var.github_token_version", provider)
     assert not re.search(r"\n\s*api_key\s*=", provider)
     variable = _block(VARIABLES_TF, 'variable "github_token"')
@@ -102,3 +102,15 @@ def test_the_app_role_cannot_read_the_token() -> None:
     assert "GetResourceApiKey" not in app
     assert "GetWorkloadAccessToken" not in app
     assert "secretsmanager" not in app
+
+
+def test_plan_and_apply_need_no_token_unless_it_is_rotated() -> None:
+    """Slice 7b (D7): CI plans and applies without the token; null leaves the stored key as is."""
+    variable = _block(VARIABLES_TF, 'variable "github_token"')
+    assert re.search(r"\n\s*default\s+= null\n", variable)
+
+
+def test_the_placeholder_is_never_a_key() -> None:
+    """Slice 7b (D7): what CI passes instead of a key says so, and the CI plan check refuses any
+    change to a credential provider, so the placeholder is never sent."""
+    assert re.search(r'key_not_sent\s+= "not-sent: [^"]+"', MAIN_TF)
