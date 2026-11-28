@@ -33,6 +33,14 @@ variable "github_repository" {
   default = "ravibharathii/autonomous-decision-making-agent"
 }
 
+# The repository uses immutable subjects (owner and repository IDs in the token's sub), from
+# `gh api repos/<owner>/<repo>/actions/oidc/customization/sub`. A re-created repository with the
+# same name gets new IDs, so it cannot assume these roles.
+variable "github_subject_prefix" {
+  type    = string
+  default = "repo:ravibharathii@1904150/autonomous-decision-making-agent@1458791202"
+}
+
 provider "aws" {
   region = var.region
   default_tags {
@@ -278,10 +286,11 @@ locals {
 
 module "ci_roles" {
   # A pinned commit of the shared module, like the workflows.
-  source = "git::https://github.com/ravibharathii/ci-templates.git//modules/github-oidc-roles?ref=12add2c1f451d83ada1f42aed0952b5cb6d92eb9"
+  source = "git::https://github.com/ravibharathii/ci-templates.git//modules/github-oidc-roles?ref=b3d1699e900fbecee38598818fb9820db7a120c3"
 
   name_prefix        = "study-planner"
   github_repository  = var.github_repository
+  subject_prefix     = var.github_subject_prefix
   oidc_provider_arn  = local.oidc_provider_arn
   deploy_environment = "dev"
   plan_policy_json   = jsonencode(local.plan_policy)
