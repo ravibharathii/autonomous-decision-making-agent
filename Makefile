@@ -2,6 +2,7 @@
 TF := terraform
 BOOTSTRAP := infra/bootstrap
 BASELINE := infra/baseline
+CI_ROLES := infra/ci
 POLICY := cd backend && uv run python -m study_planner_infra.allowlist
 # Slice 5b: the GitHub token is read from the git-ignored .env.github into an ephemeral variable,
 # for plan and apply alike; it is never written to the plan file or state. Slice 5f: the YouTube
@@ -11,7 +12,7 @@ GITHUB_TOKEN_ENV := test -f .env.github || (echo "Create .env.github with GITHUB
 	set -a; . ./.env.github; . ./.env.youtube; set +a; export TF_VAR_github_token="$$GITHUB_TOKEN"; \
 	export TF_VAR_youtube_api_key="$$YOUTUBE_API_KEY";
 
-.PHONY: infra-check cloud-bootstrap cloud-plan cloud-apply cloud-up cloud-down cloud-outputs deploy deploy-check
+.PHONY: infra-check cloud-bootstrap cloud-plan cloud-apply cloud-up cloud-down cloud-outputs deploy deploy-check ci-roles
 
 ## Offline gates: formatting, validation, security scan. No AWS calls.
 infra-check:
@@ -20,6 +21,8 @@ infra-check:
 	$(TF) -chdir=$(BOOTSTRAP) validate
 	$(TF) -chdir=$(BASELINE) init -backend=false -input=false >/dev/null
 	$(TF) -chdir=$(BASELINE) validate
+	$(TF) -chdir=$(CI_ROLES) init -backend=false -input=false >/dev/null
+	$(TF) -chdir=$(CI_ROLES) validate
 	checkov -d infra --framework terraform --quiet --compact
 
 ## One-time: create the S3 state bucket (local state), then write backend.hcl for the baseline.
@@ -60,3 +63,9 @@ deploy: cloud-plan cloud-apply
 ## Slice 7: the acceptance journey against the hosted API, signed like the proxy.
 deploy-check:
 	./scripts/deploy-check.sh
+
+## Slice 7b: the CI roles (OIDC), from the owner's machine only; CI cannot change its own roles.
+## Needs the account's OIDC provider first (ci-templates/infra/aws-account). Shows the plan and asks.
+ci-roles:
+	$(TF) -chdir=$(CI_ROLES) init -input=false -reconfigure -backend-config=../baseline/backend.hcl >/dev/null
+	$(TF) -chdir=$(CI_ROLES) apply -input=false

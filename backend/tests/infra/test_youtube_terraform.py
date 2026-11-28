@@ -28,7 +28,9 @@ def test_the_key_is_only_ever_write_only_and_ephemeral() -> None:
     provider = _block(
         YOUTUBE_TF, 'resource "aws_bedrockagentcore_api_key_credential_provider" "youtube"'
     )
-    assert re.search(r"api_key_wo\s+= coalesce\(var.youtube_api_key, local.key_not_sent\)\n", provider)
+    assert re.search(
+        r"api_key_wo\s+= coalesce\(var.youtube_api_key, local.key_not_sent\)\n", provider
+    )
     assert re.search(r"api_key_wo_version\s+= var.youtube_api_key_version", provider)
     assert not re.search(r"\n\s*api_key\s*=", provider)
     variable = _block(VARIABLES_TF, 'variable "youtube_api_key"')
