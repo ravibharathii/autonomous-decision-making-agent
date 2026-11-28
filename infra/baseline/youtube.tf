@@ -101,7 +101,7 @@ locals {
 
 resource "aws_bedrockagentcore_api_key_credential_provider" "youtube" {
   name               = "youtube-search"
-  api_key_wo         = var.youtube_api_key
+  api_key_wo         = coalesce(var.youtube_api_key, local.key_not_sent)
   api_key_wo_version = var.youtube_api_key_version
 }
 

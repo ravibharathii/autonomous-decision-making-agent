@@ -139,3 +139,11 @@ def test_the_bundle_has_every_package_the_api_imports() -> None:
     )
     assert copied is not None
     assert {p.removeprefix("src/") for p in copied.group(1).split()} == imported
+
+
+def test_an_unchanged_bundle_plans_no_change() -> None:
+    """Slice 7b: S3 gives a multipart upload an ETag that is not the file's MD5, so `etag` would
+    differ on every plan and redeploy the API and the runtime. `source_hash` is kept in state."""
+    bundle = _block(HOSTING_TF, 'resource "aws_s3_object" "bundle"')
+    assert re.search(r"source_hash\s+= filemd5\(local.bundle_zip\)", bundle)
+    assert not re.search(r"^\s*etag\s*=", bundle, re.M)

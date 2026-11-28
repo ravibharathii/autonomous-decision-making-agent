@@ -59,3 +59,60 @@
     on all four measures (46 s), e2e 24 passed (69 s), infra checkov 134 passed 0 failed (41 s),
     bundle (14 s), evals-fake (17 s), security no leaks (8 s). The whole run took about 2 minutes
     with jobs in parallel.
+
+## Step 3: OIDC and the CI roles (AC-03, AC-04, AC-07), 2026-11-27
+
+- **Owner review, then apply** of the reviewed plan files:
+  - `ci-templates/infra/aws-account`: 1 added, the GitHub OIDC provider (no thumbprint).
+  - `infra/ci`: 6 added, `study-planner-ci-plan` and `study-planner-ci-deploy`, each with a
+    permissions policy and the module's guard policy. A re-plan of both: no changes.
+- **Trust, read back from IAM:** `aud = sts.amazonaws.com` on both; `sub` exactly
+  `repo:<owner>/autonomous-decision-making-agent:pull_request` or `:ref:refs/heads/main` (plan),
+  `:environment:dev` (deploy).
+- **IAM Access Analyzer:** no errors; its one suggestion (`s3:DeleteBucket` already covered by
+  `s3:DeleteBucket*`) applied. Deploy policies: 7,948 of 10,240 characters.
+- **Deviation:** the roles live in `infra/ci` with S3 state (key `ci/terraform.tfstate`), not in
+  `infra/bootstrap`, whose state is local. Applied only from the owner's machine (`make ci-roles`).
+- **Limits recorded:** AgentCore, guardrail, Knowledge Base and credential provider rights are
+  scoped to the account and region (AWS-generated IDs), not by name; the deploy role can edit the
+  project's app roles, so the `dev` approval and the `main` ruleset are the control.
+- **D7 implemented as placeholder plus guard:** the provider requires a key attribute, so a
+  missing key becomes `"not-sent: ..."`; `allowlist --ci` fails any non-no-op change to a
+  credential provider. Local proof: a plan with no keys shows both providers as no-op and passes.
+- **Defect found by the real plan:** the bundle's multipart ETag never equals its MD5, so every
+  plan re-uploaded it and redeployed the Lambda and the Runtime. Fixed with `source_hash`; one
+  last update of the three on the next deploy.
+
+## Step 4: GitHub `dev`, plan and deploy templates, 2026-11-27
+
+- **Environment `dev`:** required reviewer the owner (self-review allowed: one owner), deployment
+  branches `main` only. Secret `AWS_DEPLOY_ROLE_ARN` in `dev`; repository secrets
+  `AWS_PLAN_ROLE_ARN`, `TF_BACKEND_HCL`, `TFVARS` (budget email, study-log repo; no key, checked
+  before upload).
+- **ci-templates `dcd36bd`:** `terraform-plan.yml` (`-lock=false`, summary of addresses and
+  actions only, PR comment updated in place, plan files deleted) and `terraform-deploy.yml`
+  (environment, never-cancelled concurrency, plan, policy, apply that plan with progress lines
+  only, post-command). actionlint clean.
+- **This repo:** `plan` on its own pull requests (not forks or Dependabot, which have no
+  secrets); `deploy-dev` after `ci-ok` on `main`, post-command wait-for-runtime,
+  set-span-retention, deploy-check. `test_workflows.py`: 11 tests; five mutations of `ci.yml`
+  (deploy without ci-ok, Dependabot plan, no `--ci`, write-all, no `infra/ci`) each failed one.
+  Backend 937 passed, 100%.
+- **Not added:** `types-pyyaml` (released 5 days earlier; mypy does not check the tests).
+- **First PR plan (run 46109645956) failed:** `Not authorized to perform
+  sts:AssumeRoleWithWebIdentity`. The repository has immutable subjects
+  (`use_immutable_subject: true`), so `sub` is `repo:<owner>@<id>/<repo>@<id>:...`. Fixed by a
+  `subject_prefix` input on the module (ci-templates `b3d1699`, 2 new tests, red then green; a
+  prefix naming another repository is rejected) and the immutable prefix in `infra/ci`. Owner
+  approved; applied 0 added, 2 changed (trust subjects only); re-plan no changes.
+- **Second PR plan (run 46110344367) was wrong:** 14 changes, including `create
+  aws_s3_bucket.documents` and delete-then-create of its public access block, policy, encryption,
+  versioning and lifecycle. Cause: HeadBucket needs `s3:ListBucket`, which the CI roles had only
+  on the state and artifacts buckets; the provider read the 403 as a deleted bucket. Not merged,
+  nothing applied; the three buckets checked live: all four public access blocks on, policies not
+  public, SSE on. The account-level public access block is not set (offered separately).
+- **Fixes, owner approved:** `BucketsExist` (`s3:ListBucket` on `study-planner-*`) on both roles,
+  applied 0 added, 2 changed, re-plan clean. `allowlist --ci` now also fails any delete or
+  replace of PROTECTED types (buckets and their policy, public access block, encryption and
+  versioning, the table, vector bucket and index, Knowledge Base, memory): 30 new cases, red then
+  green; 120 infra tests pass.

@@ -3,6 +3,8 @@
 # this project has (browser tests, the bundle, the fake evaluation) are defined here.
 # `ci-ok` is the one required check: it passes only if every job passed or was skipped by the
 # path filters. The Langfuse trace check (verify-slice-03a.sh) stays local.
+# AWS (OIDC, no stored keys): `plan` on pull requests from this repository (read-only role);
+# `deploy-dev` on main after ci-ok, in the `dev` environment (owner approval, main only).
 name: ci
 
 on:
@@ -100,6 +102,7 @@ jobs:
       directories: |
         infra/bootstrap
         infra/baseline
+        infra/ci
 
   e2e:
     needs: changes
@@ -185,9 +188,34 @@ jobs:
           ./scripts/run-evals.sh --fake --results-dir "$results" | tail -3
           test -n "$(ls "$results"/*.json)"
 
+  # Forks and Dependabot get no secrets and no OIDC trust, so their pull requests skip the plan.
+  plan:
+    needs: changes
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor != 'dependabot[bot]'
+      && (needs.changes.outputs.backend == 'true' || needs.changes.outputs.infra == 'true')
+    uses: ravibharathii/ci-templates/.github/workflows/terraform-plan.yml@dcd36bda8c4c6db451d15ff3694e74347a1ac353
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    with:
+      directory: infra/baseline
+      aws-region: us-east-2
+      setup-uv: true
+      pre-command: ./scripts/package.sh
+      # --ci: no credential provider may change from CI (D7).
+      policy-command: cd backend && uv run python -m study_planner_infra.allowlist --ci "$PLAN_JSON"
+    secrets:
+      role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+      backend-config: ${{ secrets.TF_BACKEND_HCL }}
+      tfvars: ${{ secrets.TFVARS }}
+
   ci-ok:
     if: always()
-    needs: [changes, security, backend, frontend, infra, e2e, bundle, evals-fake]
+    needs: [changes, security, backend, frontend, infra, e2e, bundle, evals-fake, plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -199,3 +227,23 @@ jobs:
           for result in $RESULTS; do
             case "$result" in success|skipped) ;; *) exit 1 ;; esac
           done
+
+  deploy-dev:
+    needs: ci-ok
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ravibharathii/ci-templates/.github/workflows/terraform-deploy.yml@dcd36bda8c4c6db451d15ff3694e74347a1ac353
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: dev
+      directory: infra/baseline
+      aws-region: us-east-2
+      setup-uv: true
+      pre-command: ./scripts/package.sh
+      policy-command: cd backend && uv run python -m study_planner_infra.allowlist --ci "$PLAN_JSON"
+      post-command: ./scripts/wait-for-runtime.sh && ./scripts/set-span-retention.sh && ./scripts/deploy-check.sh
+    secrets:
+      role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+      backend-config: ${{ secrets.TF_BACKEND_HCL }}
+      tfvars: ${{ secrets.TFVARS }}
