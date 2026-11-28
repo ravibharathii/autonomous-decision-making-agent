@@ -1,0 +1,9 @@
+# Slice 7b: fake keys written on purpose in tests of the guardrail and the trace sanitizer.
+# Each line is one gitleaks finding (commit:file:rule:line), reviewed and approved by the owner on 2026-11-27.
+99814748c4f6f029fa66b175a4d891b95fea8140:backend/tests/contract/test_guardrails_api.py:aws-access-token:159
+99814748c4f6f029fa66b175a4d891b95fea8140:backend/tests/unit/test_guardrail.py:aws-access-token:270
+f18a2f315f6c37af868c5487d56ce2e61d497eda:backend/tests/unit/test_telemetry.py:github-pat:107
+f18a2f315f6c37af868c5487d56ce2e61d497eda:backend/tests/unit/test_telemetry.py:aws-access-token:31
+fb1ae978d7d32de902321ead1f42f46b8686a8ce:backend/tests/unit/test_telemetry.py:github-pat:107
+50c078dcdc1c5940985e7dd5218c802a81c7fbc2:backend/tests/unit/test_telemetry.py:aws-access-token:31
+4e2ad44f07a78f15fdae53eb9ef927ab86508d3b:backend/tests/unit/test_telemetry.py:aws-access-token:31

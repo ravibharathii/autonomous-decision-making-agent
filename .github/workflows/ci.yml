@@ -1,0 +1,201 @@
+# Slice 7b: every gate of verify-slice-07.sh on each pull request and on main, with no AWS
+# credentials and no cost. Shared jobs come from ci-templates at a pinned commit; the jobs only
+# this project has (browser tests, the bundle, the fake evaluation) are defined here.
+# `ci-ok` is the one required check: it passes only if every job passed or was skipped by the
+# path filters. The Langfuse trace check (verify-slice-03a.sh) stays local.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      backend: ${{ github.event_name == 'push' || steps.filter.outputs.backend == 'true' }}
+      frontend: ${{ github.event_name == 'push' || steps.filter.outputs.frontend == 'true' }}
+      e2e: ${{ github.event_name == 'push' || steps.filter.outputs.e2e == 'true' }}
+      infra: ${{ github.event_name == 'push' || steps.filter.outputs.infra == 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          # The backend tests also read the Terraform files and the scripts (tests/infra).
+          filters: |
+            shared: &shared
+              - .github/**
+              - compose.yaml
+              - scripts/**
+            backend:
+              - *shared
+              - backend/**
+              - infra/**
+              - course-material/**
+            frontend:
+              - *shared
+              - frontend/**
+            e2e:
+              - *shared
+              - backend/**
+              - frontend/**
+            infra:
+              - *shared
+              - infra/**
+
+  security:
+    uses: ravibharathii/ci-templates/.github/workflows/security.yml@12add2c1f451d83ada1f42aed0952b5cb6d92eb9
+    permissions:
+      contents: read
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    uses: ravibharathii/ci-templates/.github/workflows/python.yml@12add2c1f451d83ada1f42aed0952b5cb6d92eb9
+    permissions:
+      contents: read
+    with:
+      working-directory: backend
+      python-version: "3.13"
+      coverage: 100
+      setup-command: |
+        docker compose up -d dynamodb
+        cd backend && uv run python scripts/create_local_table.py
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    uses: ravibharathii/ci-templates/.github/workflows/node.yml@12add2c1f451d83ada1f42aed0952b5cb6d92eb9
+    permissions:
+      contents: read
+    with:
+      working-directory: frontend
+      node-version: "22"
+
+  infra:
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    uses: ravibharathii/ci-templates/.github/workflows/terraform-check.yml@12add2c1f451d83ada1f42aed0952b5cb6d92eb9
+    permissions:
+      contents: read
+    with:
+      root: infra
+      # validate evaluates filemd5() on the bundle (hosting.tf): it needs the file, not its
+      # contents. The real zip is built and checked by the bundle job.
+      pre-command: mkdir -p build && { [ -f build/study-planner.zip ] || touch build/study-planner.zip; }
+      directories: |
+        infra/bootstrap
+        infra/baseline
+
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      MODEL_PROVIDER: fake
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: DynamoDB Local and the table
+        run: |
+          docker compose up -d dynamodb
+          cd backend && uv sync --frozen && uv run python scripts/create_local_table.py
+      - name: Install the UI and Chromium
+        working-directory: frontend
+        run: |
+          npm ci --no-fund
+          npx playwright install --with-deps chromium
+      - name: Browser tests against the real API and DynamoDB Local
+        working-directory: frontend
+        run: npm run test:e2e
+      - name: Keep the Playwright report of a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          retention-days: 7
+
+  bundle:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Build and check the deployable zip
+        run: ./scripts/check-bundle.sh
+
+  evals-fake:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: The evaluation harness on fakes
+        run: |
+          results="$(mktemp -d)"
+          ./scripts/run-evals.sh --fake --results-dir "$results" | tail -3
+          test -n "$(ls "$results"/*.json)"
+
+  ci-ok:
+    if: always()
+    needs: [changes, security, backend, frontend, infra, e2e, bundle, evals-fake]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac
+          done

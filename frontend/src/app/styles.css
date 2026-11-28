@@ -1,0 +1,252 @@
+:root {
+  color-scheme: light;
+  --ink: #17231c;
+  --muted: #5d6b63;
+  --surface: #ffffff;
+  --canvas: #f3f5ef;
+  --line: #d7ddd5;
+  --accent: #275d45;
+  --accent-soft: #dcebe1;
+  --error: #9d2f25;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+button, input, select, textarea { font: inherit; }
+
+main {
+  width: min(1120px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 64px 0 80px;
+}
+
+.hero { max-width: 760px; margin-bottom: 36px; }
+.hero h1 { margin: 8px 0 12px; font-size: clamp(2.35rem, 6vw, 4.8rem); line-height: .98; letter-spacing: -.05em; }
+.lede { margin: 0; color: var(--muted); font-size: 1.1rem; }
+.eyebrow { margin: 0; color: var(--accent); font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+
+.workspace { display: grid; grid-template-columns: minmax(300px, .8fr) minmax(340px, 1.2fr); gap: 24px; align-items: start; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 28px; box-shadow: 0 18px 50px rgb(23 35 28 / 7%); }
+.sidebar { display: grid; gap: 24px; }
+.note { margin: 0 0 12px; color: var(--muted); font-size: .85rem; }
+.my-plans h2 { margin-top: 0; }
+.my-plans ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.my-plans li button { width: 100%; display: grid; gap: 3px; text-align: left; background: var(--surface); color: var(--ink); border: 1px solid var(--line); padding: 11px 13px; font-weight: 600; }
+.my-plans li button.current { border-color: var(--accent); background: var(--accent-soft); }
+.my-plans small { color: var(--muted); font-weight: 450; }
+button.secondary { background: var(--accent-soft); color: var(--accent); }
+.progress-summary { margin: 0 0 10px; color: var(--accent); font-size: .85rem; font-weight: 750; }
+select.progress { width: auto; margin-left: 10px; padding: 4px 8px; font-size: .8rem; }
+.panel h2 { margin: 0 0 22px; font-size: 1.35rem; }
+form { display: grid; gap: 18px; }
+label { display: grid; gap: 7px; color: var(--muted); font-size: .88rem; font-weight: 650; }
+input, select, textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 12px 13px; font-weight: 450; }
+textarea { resize: vertical; }
+input:focus, textarea:focus { outline: 3px solid var(--accent-soft); border-color: var(--accent); }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+button { border: 0; border-radius: 10px; background: var(--accent); color: white; padding: 13px 18px; font-weight: 750; cursor: pointer; }
+button:disabled { opacity: .65; cursor: wait; }
+.error { margin: 16px 0 0; color: var(--error); font-weight: 650; }
+
+.plan { min-height: 430px; }
+.plan-heading { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.plan-heading h2 { margin-top: 6px; }
+.plan-heading > span { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 7px 11px; font-size: .82rem; font-weight: 750; }
+.goal { color: var(--muted); margin: -6px 0 24px; }
+ol { list-style: none; margin: 0; padding: 0; display: grid; }
+.plan ol > li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding: 15px 0; }
+.plan ol > li > span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: .78rem; font-weight: 800; }
+.minutes { margin-left: 10px; color: var(--accent); font-size: .8rem; font-style: normal; font-weight: 700; }
+.explanation { margin: 6px 0 0; color: var(--muted); font-size: .9rem; line-height: 1.45; }
+.sources { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.sources li { font-size: .78rem; }
+.sources a, .sources span { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); text-decoration: none; }
+.sources a:hover { text-decoration: underline; }
+.uncited { margin: 6px 0 0; color: var(--muted); font-size: .78rem; font-style: italic; }
+.generation { display: inline-block; margin: 0 0 6px; border-radius: 999px; padding: 5px 10px; background: var(--accent-soft); color: var(--accent); font-size: .78rem; font-weight: 700; }
+.generation.fallback { background: #fdf0dc; color: #8a5300; }
+.correlation { color: var(--muted); font-size: .75rem; margin: 22px 0 0; word-break: break-all; }
+.empty-state { min-height: 360px; display: grid; place-content: center; text-align: center; color: var(--muted); }
+.empty-state > span { color: var(--accent); font-size: 4rem; font-weight: 800; opacity: .2; }
+.empty-state h2 { color: var(--ink); margin: 8px 0; }
+.empty-state p { margin: 0; }
+
+@media (max-width: 760px) {
+  main { padding-top: 36px; }
+  .workspace { grid-template-columns: 1fr; }
+  .field-row { grid-template-columns: 1fr; }
+  .panel { padding: 22px; }
+}
+
+/* Slice 3b admin page */
+.notice { margin: 16px 0 0; color: var(--accent); font-weight: 650; }
+.panel form + form, .panel form h2 { margin-top: 28px; }
+.panel table { width: 100%; border-collapse: collapse; margin-bottom: 28px; }
+.panel th, .panel td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+.jobs, .results { list-style: none; padding: 0; display: grid; gap: 12px; margin: 16px 0 28px; }
+.jobs li, .results li { display: block; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.job-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.job-status { border-radius: 999px; padding: 4px 10px; background: var(--accent-soft); color: var(--accent); font-size: .78rem; font-weight: 750; }
+.job-status.failed { background: #fbe4e1; color: var(--error); }
+.job-time { color: var(--muted); font-size: .85rem; }
+.jobs p, .results p { margin: 4px 0 0; color: var(--muted); }
+
+/* Slice 4b: next activity and memory */
+.next-activity {
+  margin: 0 0 1.25rem;
+}
+
+.suggestion {
+  margin-top: 0.75rem;
+  padding: 1rem;
+  border: 1px solid #c9d7e8;
+  border-radius: 0.75rem;
+  background: #f5f9ff;
+}
+
+.suggestion h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.suggested {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-end;
+}
+
+.reactions label {
+  flex: 1 1 100%;
+}
+
+.forget {
+  margin-top: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.forget .note {
+  flex: 1 1 100%;
+}
+
+/* Slice 4c: revisions and version history */
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-start;
+  margin: 0 0 1rem;
+}
+
+.revise {
+  flex: 1 1 100%;
+  padding: 1rem;
+  border: 1px solid #c9d7e8;
+  border-radius: 0.75rem;
+}
+
+.revise .actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.what-changed {
+  margin: 0 0 1rem;
+  padding: 1rem;
+  border-left: 4px solid #3b6fb6;
+  background: #f5f9ff;
+}
+
+.what-changed h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.history ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1rem;
+}
+
+.read-only {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: #fff6e0;
+}
+
+.status {
+  margin-left: 0.5rem;
+  font-size: 0.9rem;
+}
+
+/* Slice 5a: recent AWS updates */
+.updates .label {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.updates ul {
+  margin: 0;
+  padding-left: 1rem;
+}
+
+.updates small {
+  color: #5a6475;
+}
+
+/* Slice 5b: the study log draft, shown exactly as it will be posted */
+.study-log {
+  margin: 0 0 1rem;
+  padding: 1rem;
+  border: 1px solid #c9d7e8;
+  border-radius: 0.75rem;
+}
+
+.study-log h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.log-draft {
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  border-left: 4px solid #3b6fb6;
+  background: #f5f9ff;
+}
+
+.log-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  margin: 0 0 0.5rem;
+}
+
+.log-draft .actions {
+  display: flex;
+  gap: 0.5rem;
+}

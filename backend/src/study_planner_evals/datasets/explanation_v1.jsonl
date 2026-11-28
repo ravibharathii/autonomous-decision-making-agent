@@ -1,0 +1,8 @@
+{"id": "explanation-01", "subject_id": "aws-bedrock-agentcore", "focus_topic_id": "bedrock-models", "goal": "Choose the right model for my agent", "weekly_minutes": 180, "target_weeks": 4}
+{"id": "explanation-02", "subject_id": "aws-bedrock-agentcore", "focus_topic_id": "tools-and-mcp", "goal": "Give my agent tools with MCP", "weekly_minutes": 180, "target_weeks": 4}
+{"id": "explanation-03", "subject_id": "aws-bedrock-agentcore", "focus_topic_id": "agentcore-gateway", "goal": "Learn AgentCore Gateway", "weekly_minutes": 180, "target_weeks": 4}
+{"id": "explanation-04", "subject_id": "aws-bedrock-agentcore", "focus_topic_id": "agentcore-runtime", "goal": "Deploy my agent to AgentCore Runtime", "weekly_minutes": 180, "target_weeks": 4}
+{"id": "explanation-05", "subject_id": "aws-bedrock-agentcore", "focus_topic_id": "agentcore-memory", "goal": "Remember each user's preferences", "weekly_minutes": 180, "target_weeks": 4}
+{"id": "explanation-06", "subject_id": "aws-bedrock-agentcore", "focus_topic_id": "agentcore-identity", "goal": "Secure my agent's API keys", "weekly_minutes": 180, "target_weeks": 4}
+{"id": "explanation-07", "subject_id": "aws-bedrock-agentcore", "focus_topic_id": "agentcore-observability", "goal": "Monitor my agent in production", "weekly_minutes": 180, "target_weeks": 4}
+{"id": "explanation-08", "subject_id": "aws-bedrock-agentcore", "focus_topic_id": "whole_subject", "goal": "Learn everything about AgentCore", "weekly_minutes": 180, "target_weeks": 4}

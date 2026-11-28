@@ -1,0 +1,9 @@
+# Slice 7b (D9): weekly pull requests for pinned actions and the ci-templates workflows.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14 # a release must be two weeks old before it is proposed

@@ -4,5 +4,34 @@ __pycache__/
 .pytest_cache/
 .coverage
 htmlcov/
+.mypy_cache/
+.ruff_cache/
 .env
 .DS_Store
+frontend/node_modules/
+frontend/.next/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+*.tsbuildinfo
+# Terraform: provider caches, local state, plans and owner-specific inputs (ADR 0002)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+infra/baseline/plan.json
+infra/baseline/backend.hcl
+infra/baseline/terraform.tfvars
+# Local observability secrets (generated Langfuse keys and passwords)
+.env.observability
+# Slice 3b: local admin token and local course material (documents and index)
+.env.admin
+.course-material/
+# Slice 5a: the tool Lambda zip built by Terraform
+infra/baseline/build/
+# Slice 5b: the GitHub token for the study log (read into TF_VAR_github_token at apply time)
+.env.github
+frontend/.vitest/
+# Slice 5f: the YouTube Data API key, read into TF_VAR_youtube_api_key by the Makefile
+.env.youtube
+/build/
